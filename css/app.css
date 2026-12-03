@@ -1115,7 +1115,7 @@ html[data-fbstuck] .fbar{box-shadow:0 4px 12px rgba(32,55,79,.12)}
 .app{background:linear-gradient(135deg in oklch,var(--g-u) 0%,#FFFFFF 55%,var(--g-s) 100%) fixed}
 html[data-theme="u"] .app{background:color-mix(in srgb,var(--shop) 6%,#fff)}
 html[data-theme="s"] .app{background:color-mix(in srgb,var(--shop) 6%,#fff)}
-.top,.pinbar,.fbar{background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.top,.pinbar,.fbar{background:color-mix(in srgb,var(--a-paper,#fff) 86%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 .side{background:#fff}
 .kpi.ghero{background:linear-gradient(120deg in oklch,var(--u) 0%,var(--s) 100%);border-color:transparent;color:#fff}
 .kpi.ghero .kk,.kpi.ghero .ks,.kpi.ghero .kv{color:#fff}
