@@ -195,7 +195,16 @@
     <!-- SELL (uniform or stationery) -->
     <sc-if value="{{show.sell}}" hint-placeholder-val="{{false}}">
       <div class="shophead">
-        <h1>ร้านค้า</h1>
+        <div class="shtop"><h1>ร้านค้า</h1>
+          <sc-if value="{{bd.can}}" hint-placeholder-val="{{true}}"><span class="bdw"><button class="{{bd.chipCls}}" onClick="{{bd.open}}" aria-haspopup="true" aria-expanded="{{bd.pickOpen}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 2v4M8 2v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="4"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg><span>{{bd.chipLabel}}</span></button>
+            <sc-if value="{{bd.pickOpen}}" hint-placeholder-val="{{false}}"><button class="tljscrim" onClick="{{bd.close}}" aria-label="ปิด"></button><div class="bdpop" role="dialog" aria-label="เลือกวันที่ขาย">
+              <div class="bdph"><b>บันทึกการขายของวันไหน</b><small>สำหรับลงใบเสร็จของวันที่ไม่ได้อยู่ (เฉพาะเจ้าของ)</small></div>
+              <button class="bdday td" onClick="{{bd.today}}"><span>วันนี้</span><small>ขายตามปกติ</small></button>
+              <sc-for list="{{bd.days}}" as="d" hint-placeholder-count="6"><button class="{{d.cls}}" onClick="{{d.pick}}"><span>{{d.label}}</span><small>{{d.sub}}</small></button></sc-for>
+              <label class="bdother"><span>วันอื่น</span><input class="inp" type="date" max="{{bd.dateMax}}" value="{{bd.dateVal}}" onChange="{{bd.onDate}}"></label>
+            </div></sc-if></span></sc-if>
+        </div>
+        <sc-if value="{{bd.on}}" hint-placeholder-val="{{false}}"><div class="bdbar"><span class="bdbi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 2v4M8 2v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="4"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg></span><div class="bdbt"><b>บันทึกย้อนหลัง {{bd.dayFull}}</b><small>{{bd.dayNote}}</small></div><button class="btn sm bdback" onClick="{{bd.today}}">กลับเป็นวันนี้</button></div></sc-if>
         <div class="shrow">
           <div class="shoptabs" role="tablist" aria-label="เลือกร้าน">
             <sc-for list="{{shopTabs}}" as="st" hint-placeholder-count="2">
@@ -208,8 +217,8 @@
             </sc-for>
           </div>
           <div class="tstats" role="group" aria-label="ยอดขายวันนี้">
-            <span class="tst pcv"><span class="tic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18.6458V8.05426C4 5.20025 4 3.77325 4.87868 2.88663C5.75736 2 7.17157 2 10 2H14C16.8284 2 18.2426 2 19.1213 2.88663C20 3.77325 20 5.20025 20 8.05426V18.6458C20 20.1575 20 20.9133 19.538 21.2108C18.7831 21.6971 17.6161 20.6774 17.0291 20.3073C16.5441 20.0014 16.3017 19.8485 16.0325 19.8397C15.7417 19.8301 15.4949 19.9768 14.9709 20.3073L13.06 21.5124C12.5445 21.8374 12.2868 22 12 22C11.7132 22 11.4555 21.8374 10.94 21.5124L9.02913 20.3073C8.54415 20.0014 8.30166 19.8485 8.03253 19.8397C7.74172 19.8301 7.49493 19.9768 6.97087 20.3073C6.38395 20.6774 5.21687 21.6971 4.46195 21.2108C4 20.9133 4 20.1575 4 18.6458Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M11 11H8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M14 7L8 7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span><span>วันนี้</span><b>{{tally.count}}</b><span>รายการ</span></span>
-            <span class="tst phv"><small>วันนี้ {{tally.count}} รายการ</small><b>{{tally.total}}</b></span>
+            <span class="tst pcv"><span class="tic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18.6458V8.05426C4 5.20025 4 3.77325 4.87868 2.88663C5.75736 2 7.17157 2 10 2H14C16.8284 2 18.2426 2 19.1213 2.88663C20 3.77325 20 5.20025 20 8.05426V18.6458C20 20.1575 20 20.9133 19.538 21.2108C18.7831 21.6971 17.6161 20.6774 17.0291 20.3073C16.5441 20.0014 16.3017 19.8485 16.0325 19.8397C15.7417 19.8301 15.4949 19.9768 14.9709 20.3073L13.06 21.5124C12.5445 21.8374 12.2868 22 12 22C11.7132 22 11.4555 21.8374 10.94 21.5124L9.02913 20.3073C8.54415 20.0014 8.30166 19.8485 8.03253 19.8397C7.74172 19.8301 7.49493 19.9768 6.97087 20.3073C6.38395 20.6774 5.21687 21.6971 4.46195 21.2108C4 20.9133 4 20.1575 4 18.6458Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M11 11H8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M14 7L8 7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span><span>{{bd.dayWord}}</span><b>{{tally.count}}</b><span>รายการ</span></span>
+            <span class="tst phv"><small>{{bd.dayWord}} {{tally.count}} รายการ</small><b>{{tally.total}}</b></span>
             <span class="tst" title="เงินสด"><span class="tlab"><span class="tk c"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.4998 12.001C14.4998 13.3817 13.3805 14.501 11.9998 14.501C10.6191 14.501 9.49982 13.3817 9.49982 12.001C9.49982 10.6203 10.6191 9.50098 11.9998 9.50098C13.3805 9.50098 14.4998 10.6203 14.4998 12.001Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M21.1329 5.6773C20.1903 5.38518 18.4794 5.00098 16 5.00098C11.4209 5.00098 10.1967 6.67844 3.87798 5.42458C2.92079 5.23464 2 5.94628 2 6.92214V16.9392C2 17.6275 2.47265 18.232 3.1448 18.3802C10.1096 19.9161 11.2491 18.1104 16 18.1104C17.5107 18.1104 18.7361 18.253 19.6762 18.4305C20.7719 18.6374 22 17.7984 22 16.6833V6.92803C22 6.35987 21.6756 5.84549 21.1329 5.6773Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M2.00049 14.4971C4.20963 14.4971 6.00049 16.2879 6.00049 18.4971M22 9.46997C20.2655 9.46997 18.5005 7.54062 18.5005 5.50098M5.92901 5.75514C5.70483 7.40605 3.95133 9.00098 2 9.00098M18.102 18.0993C18.2601 16.3112 20.1009 15.001 22 15.001" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span><small>เงินสด</small></span><b>{{tally.cash}}</b></span>
             <span class="{{tally.trCls}}" title="{{tally.trTitle}}"><span class="tlab"><span class="tk"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 9H6.65856C5.65277 9 5.14987 9 5.02472 8.69134C4.89957 8.38268 5.25517 8.01942 5.96637 7.29289L8.21091 5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M5 15H17.3414C18.3472 15 18.8501 15 18.9753 15.3087C19.1004 15.6173 18.7448 15.9806 18.0336 16.7071L15.7891 19" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span><small>โอน</small></span><b>{{tally.trVal}}</b></span>
             <span class="tst ttot pcv"><span>รวม</span><b>{{B.tTotal.n}}<sc-if value="{{B.tTotal.u}}" hint-placeholder-val="{{true}}"><span class="bunit">บาท</span></sc-if></b></span>
@@ -338,6 +347,13 @@
         <div class="dockbody">
           <div class="rhead"><span>รายการที่เลือก</span><span class="morehint">{{sell.moreHint}}</span><sc-if value="{{sell.hasCart}}" hint-placeholder-val="{{false}}"><button class="link" onClick="{{sell.clear}}">ล้าง</button></sc-if></div>
           <sc-if value="{{sell.isU}}" hint-placeholder-val="{{true}}"><div class="{{lookup.dockLk}}"><strong style="white-space: nowrap">ขายให้</strong><span class="t">{{lookup.dockText}}</span></div></sc-if>
+          <sc-if value="{{bd.on}}" hint-placeholder-val="{{false}}"><div class="bdform">
+            <label><span>ใบเสร็จเลขที่ <small>(ถ้ามี)</small></span><input class="inp" placeholder="เช่น 1/024" value="{{bd.rcpt}}" onChange="{{bd.onRcpt}}"></label>
+            <label><span>เวลา <small>(ถ้ามี)</small></span><input class="inp" type="time" value="{{bd.time}}" onChange="{{bd.onTime}}"></label>
+            <label><span>ผู้ขาย</span><input class="inp" list="bdsellers" placeholder="ชื่อตามใบเสร็จ" value="{{bd.seller}}" onChange="{{bd.onSeller}}"><datalist id="bdsellers"><sc-for list="{{bd.sellers}}" as="n" hint-placeholder-count="2"><option value="{{n.name}}"></option></sc-for></datalist></label>
+          </div>
+          <sc-if value="{{bd.hasDup}}" hint-placeholder-val="{{false}}"><div class="bdwarn">{{bd.dupTxt}}</div></sc-if>
+          <sc-if value="{{bd.hasClosed}}" hint-placeholder-val="{{false}}"><div class="bdwarn">{{bd.closedTxt}}</div></sc-if></sc-if>
           <div class="dockrows" style="{{dockRowsStyle}}">
           <sc-if value="{{sell.cartEmpty}}" hint-placeholder-val="{{true}}"><div class="empty">แตะสินค้าเพื่อเพิ่มลงรายการ</div></sc-if>
           <sc-for list="{{sell.cart}}" as="c" hint-placeholder-count="2">
@@ -366,6 +382,7 @@
         <div class="dockbar">
           <button class="dockt" onClick="{{toggleDock}}" aria-expanded="{{dockExpanded}}">
             <span class="{{sell.countCls}}">{{sell.count}}</span>
+            <sc-if value="{{bd.on}}" hint-placeholder-val="{{false}}"><span class="bdtag">{{bd.tag}}</span></sc-if>
             <span class="dsum">{{sell.summary}}</span>
             <span class="dtot"><span class="small muted">รวม</span><span class="tamt">{{B.sTotal.n}}<sc-if value="{{B.sTotal.u}}" hint-placeholder-val="{{true}}"><span class="bunit">บาท</span></sc-if></span></span>
             <span class="{{chevCls}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.9998 15C17.9998 15 13.5809 9.00001 11.9998 9C10.4187 8.99999 5.99985 15 5.99985 15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span>
@@ -1358,7 +1375,7 @@
             </sc-if>
           </div></div>
           <div class="exfoot"><span><strong>{{exp.total}}</strong>, {{exp.value}}</span><span class="small muted">{{exp.by}}</span></div>
-          <div class="exlegend small muted"><span class="ecell z">ตัวแดง</span> = หมด, <span class="ecell l">ตัวส้ม</span> = เหลือ 5 หรือน้อยกว่า<sc-if value="{{exp.legend}}" hint-placeholder-val="{{false}}"><span class="exleg2">{{exp.legend}}</span></sc-if></div>
+          <div class="exlegend small muted"><span class="ecell z">ตัวแดง</span> = หมด, <span class="ecell l">ตัวส้ม</span> = เหลือ 9 หรือน้อยกว่า<sc-if value="{{exp.legend}}" hint-placeholder-val="{{false}}"><span class="exleg2">{{exp.legend}}</span></sc-if></div>
         </div>
         <div class="pvnote">{{exp.previewNote}}</div>
       </div>

@@ -322,7 +322,7 @@ export class Component extends DCLogic {
     var pace = {}, paceFrom = addDays(TODAY, -27);
     s.sales.forEach(function(x){ if (x.date < paceFrom || x.date > TODAY) return; x.items.forEach(function(i){ pace[i.pid] = (pace[i.pid]||0) + i.qty; }); });
     var daysLeft = function(pid){ var st = s.stock[pid]||0, wk = (pace[pid]||0)/4; return wk > 0 ? Math.max(1, Math.round(st/(wk/7))) : Infinity; };
-    var isLow = function(pid){ return (s.stock[pid]||0) > 0 && s.prices[pid] > 0 && daysLeft(pid) <= 14; };
+    var isLow = function(pid){ var n = s.stock[pid]||0; return n > 0 && s.prices[pid] > 0 && (n <= 9 || daysLeft(pid) <= 14); };
     var lowCount = PRODUCTS.filter(function(p){ return isLow(p.id); }).length;
     var zeroCount = PRODUCTS.filter(function(p){ return !s.prices[p.id]; }).length;
 
@@ -692,7 +692,7 @@ export class Component extends DCLogic {
         for (var a1 = wi-1; a1 >= 0 && lo.length < 2; a1--) if (s.stock[sib[a1].id] > 0 && s.prices[sib[a1].id]) lo.unshift(sib[a1]);
         for (var a2 = wi+1; a2 < sib.length && hi.length < 2; a2++) if (s.stock[sib[a2].id] > 0 && s.prices[sib[a2].id]) hi.push(sib[a2]);
         var wt = function(p, me){ var st0 = s.stock[p.id]||0;
-          return {size:p.size, stock: me ? 'ที่ต้องการ' : 'เหลือ '+st0, price: me ? 'หมด' : baht(s.prices[p.id]), cls:'sztile t-'+p.tone+(me ? ' exact out' : ' near')+(!me && st0 <= 5 ? ' low' : ''),
+          return {size:p.size, stock: me ? 'ที่ต้องการ' : 'เหลือ '+st0, price: me ? 'หมด' : baht(s.prices[p.id]), cls:'sztile t-'+p.tone+(me ? ' exact out' : ' near')+(!me && st0 <= 9 ? ' low' : ''),
             add: me ? function(){} : function(){ self.takeInstead(wp.id, p.id); }}; };
         var bl = {size:'', stock:'', price:'', cls:'sztile blank', add:function(){}};
         want.tiles = [0,1].map(function(k){ var q0 = lo[k - (2 - lo.length)]; return q0 ? wt(q0,false) : bl; }).concat([wt(wp,true)]).concat([0,1].map(function(k){ return hi[k] ? wt(hi[k],false) : bl; }));
@@ -765,7 +765,29 @@ export class Component extends DCLogic {
     else if (lookup.inactive){ lookup.dockText = lookup.name+', รหัส '+code+' (ไม่อยู่ในรายชื่อ)'; lookup.dockCls = 'lookup off'; }
     else { lookup.dockText = 'รหัส '+code+(s.nameInput ? '\u2003'+s.nameInput : '')+'\u2003ยังไม่มีในรายชื่อ'; lookup.dockCls = 'lookup warn'; }
     lookup.dockLk = (lookup.dockCls||'lookup off').replace('lookup','lk');
-    var todayShop = s.sales.filter(function(x){ return x.date===TODAY && x.shop===shop; });
+    var bdDate = (isOwner && s.sellDate && s.sellDate < TODAY) ? s.sellDate : null, SD = bdDate || TODAY;
+    var todayShop = s.sales.filter(function(x){ return x.date===SD && x.shop===shop; });
+    var bd = (function(){
+      var WD = ['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'], wd = function(iso){ return WD[new Date(iso+'T00:00:00').getDay()]; };
+      var recent = []; for (var k = 1; recent.length < 6 && k < 20; k++){ var d = addDays(TODAY, -k); if (new Date(d+'T00:00:00').getDay() !== 0) recent.push(d); }
+      var cnt = function(d){ return s.sales.filter(function(x){ return x.date === d && x.shop === shop; }); };
+      var dayClose = bdDate ? (s.closes||[]).filter(function(c){ return c.date === bdDate && c.shop === shop; })[0] : null;
+      var cartNow = s[shop==='u' ? 'cartU' : 'cartS'] || {}, cartT = Object.keys(cartNow).reduce(function(a, id){ return a + (cartNow[id]||0)*(s.prices[id]||0); }, 0);
+      var rc = (s.bdRcpt||'').trim(), dup = rc ? s.sales.filter(function(x){ return x.shop === shop && x.rcpt === rc; })[0] : null;
+      var sellers = []; s.sales.forEach(function(x){ if (x.seller && sellers.indexOf(x.seller) < 0) sellers.push(x.seller); });
+      var ds = bdDate ? cnt(bdDate) : [];
+      return {can: isOwner, on: !!bdDate, off: !bdDate, chipCls:'bdchip'+(bdDate ? ' on' : ''), chipLabel: bdDate ? 'ย้อนหลัง '+wd(bdDate)+' '+thD2(bdDate) : 'วันนี้ '+thD2(TODAY),
+        pickOpen: !!s.bdPick, open: function(){ self.setState({bdPick: !self.state.bdPick}); }, close: function(){ self.setState({bdPick:false}); },
+        days: recent.map(function(d){ var n = cnt(d); return {label: wd(d)+' '+thD2(d), sub: n.length ? n.length+' รายการ' : 'ยังไม่มีรายการ', cls:'bdday'+(d === bdDate ? ' on' : ''), pick: function(){ self.setState({sellDate:d, bdPick:false, bdDupOk:false}); }}; }),
+        today: function(){ self.setState({sellDate:null, bdPick:false, bdRcpt:'', bdTime:'', bdDupOk:false}); },
+        dateMax: addDays(TODAY, -1), dateVal: bdDate || '', onDate: function(e){ var v = e.target.value; if (v && v < TODAY) self.setState({sellDate:v, bdPick:false, bdDupOk:false}); },
+        dayFull: bdDate ? wd(bdDate)+' '+thDate(bdDate) : '', dayWord: bdDate ? thShort(bdDate) : 'วันนี้', tag: bdDate ? 'ย้อนหลัง '+thD2(bdDate) : '',
+        dayNote: bdDate ? (ds.length ? 'วันนั้นมี '+ds.length+' รายการ '+baht(sum(ds)) : 'วันนั้นยังไม่มีรายการ')+' '+(dayClose ? 'ปิดยอดแล้ว '+dayClose.at+' น.' : 'ยังไม่ปิดยอด') : '',
+        rcpt: s.bdRcpt||'', onRcpt: function(e){ self.setState({bdRcpt:e.target.value, bdDupOk:false}); }, time: s.bdTime||'', onTime: function(e){ self.setState({bdTime:e.target.value}); },
+        seller: s.bdSeller||'', onSeller: function(e){ self.setState({bdSeller:e.target.value}); }, sellers: sellers.map(function(n){ return {name:n}; }),
+        warn: !!(dup || (dayClose && cartT)), dupTxt: dup ? 'ใบเสร็จเลขที่ '+rc+' บันทึกแล้ว ('+thD2(dup.date)+' '+itemsText(dup)+')' : '', hasDup: !!dup,
+        closedTxt: dayClose && cartT ? 'วันนั้นปิดยอดแล้ว ยอดที่ควรมี'+(shop==='u' ? 'ในถุงเครื่องแบบ' : 'ในลิ้นชัก')+'วันนั้นจะเพิ่ม '+baht(cartT) : '', hasClosed: !!(dayClose && cartT)};
+    })();
     var todayTr = todayShop.reduce(function(a,x){ return a+x.transfer; },0);
     var tally = {cash: baht(sum(todayShop)-todayTr), transfer: baht(todayTr), total: baht(sum(todayShop)), count: todayShop.length, trVal: shop === 's' ? '฿0' : baht(todayTr), trCls: 'tst tstr'+(shop === 's' ? ' off' : ''), trTitle: shop === 's' ? 'เครื่องเขียนรับเงินสดเท่านั้น' : 'โอน'};
 
@@ -933,17 +955,21 @@ export class Component extends DCLogic {
         var items = ids.map(function(id){ return {pid:id, qty:c[id], price:st.prices[id]}; });
         var tot = items.reduce(function(a,i){ return a+i.qty*i.price; },0);
         var isTr = shop==='u' && st.payMode==='transfer';
-        if (isTr && !st.transferTime){ self.setState({dockOpen:true}); self.flash('กรอกเวลาที่โอนตามสลิปก่อนบันทึก'); return; }
+        var bdD = (st.role === 'owner' && st.sellDate && st.sellDate < TODAY) ? st.sellDate : null, rc0 = (st.bdRcpt||'').trim();
+        if (bdD && !(st.bdSeller||'').trim()){ self.setState({dockOpen:true}); self.flash('ใส่ชื่อผู้ขายตามใบเสร็จก่อนบันทึก'); return; }
+        if (bdD && rc0 && !st.bdDupOk && st.sales.some(function(x){ return x.shop === shop && x.rcpt === rc0; })){ self.setState({bdDupOk:true, dockOpen:true}); self.flash('ใบเสร็จเลขนี้บันทึกแล้ว ถ้าเป็นใบใหม่ แตะบันทึกอีกครั้ง'); return; }
+        if (isTr && !st.transferTime && !bdD){ self.setState({dockOpen:true}); self.flash('กรอกเวลาที่โอนตามสลิปก่อนบันทึก'); return; }
         var tr = isTr ? tot : 0;
         var now = new Date(), time = String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
         var sale = {id:'n'+Date.now(), date:TODAY, time:time, shop:shop, code:cd, items:items, transfer:tr, transferTime: isTr ? st.transferTime : '', slip: isTr && st.trSlip ? st.trSlip.name : '', seller: DATA.myName, tempName: st.names[cd] ? '' : (st.nameInput||'')};
+        if (bdD){ sale.date = bdD; sale.time = st.bdTime || ''; sale.seller = st.bdSeller.trim(); if (rc0) sale.rcpt = rc0; sale.backdated = {by:DATA.myName, at:thDate(TODAY)+' '+nowHM()}; }
         var stock = Object.assign({}, st.stock); items.forEach(function(i){ stock[i.pid] -= i.qty; });
         var flagged = shop==='u' && !self.classFor(cd, TODAY);
         var newDemand = shop==='u' ? ids.filter(function(id){ return st.cartWant && st.cartWant[id]; }).map(function(id){ return {id:'d'+Date.now()+id, date:TODAY, time:time, pid:st.cartWant[id], got:id, code:cd}; }) : [];
         items.forEach(function(i){ if (shop==='u' && st.cartWant && st.cartWant[i.pid]) i.wanted = st.cartWant[i.pid]; });
         var dm2 = st.demand; newDemand.forEach(function(e){ dm2 = addDemand(dm2, e); });
         if (cd) dm2 = dm2.map(function(d){ return (d.code === cd && !d.fulfilled && items.some(function(i){ return i.pid === d.pid; })) ? Object.assign({}, d, {fulfilled:TODAY}) : d; });
-        var upd = {sales:[sale].concat(st.sales), stock:stock, codeInput:'', classInput:'', nameInput:'', tempName:'', payMode:'cash', transferTime:'', trSlip:null, dockOpen:false, demand: dm2, resvOk:{}}; upd[cartKey] = {}; if (shop==='u') upd.cartWant = {};
+        var upd = {sales:[sale].concat(st.sales), stock:stock, bdRcpt:'', bdTime:'', bdDupOk:false, codeInput:'', classInput:'', nameInput:'', tempName:'', payMode:'cash', transferTime:'', trSlip:null, dockOpen:false, demand: dm2, resvOk:{}}; upd[cartKey] = {}; if (shop==='u') upd.cartWant = {};
         self.setState(upd); var upd2 = {};
         if (st.offline) upd2.pending = (st.pending||0) + 1;
         if (upd2.pending) self.setState(upd2);
@@ -951,7 +977,7 @@ export class Component extends DCLogic {
         var undoSale = function(){ var s2 = self.state; if (!s2.sales.some(function(x){ return x.id === sale.id; })) return; var sk2 = Object.assign({}, s2.stock); items.forEach(function(i){ sk2[i.pid] += i.qty; });
           var u2 = Object.assign({}, prevForm, {sales: s2.sales.filter(function(x){ return x.id !== sale.id; }), stock: sk2}); u2[cartKey] = c; if (shop !== 'u'){ delete u2.cartWant; } if (st.offline && s2.pending) u2.pending = s2.pending - 1; self.setState(u2);
           self.okFlash('เลิกทำแล้ว', '', '', null, 'คืนสต็อก '+nPcs+' ชิ้น ของกลับมาอยู่ในตะกร้าให้แก้ต่อ', 'info'); };
-        self.okFlash(st.offline ? 'บันทึกในเครื่องแล้ว' : 'บันทึกการขายแล้ว', baht(tot), 'ดูรายการ', function(){ self.setState({toastOk:null}); self.go('history'); self.setState({saleId:sale.id}); }, (isTr ? 'โอน '+sale.transferTime : 'เงินสด')+(cd ? '\u2003'+(st.names[cd] || st.nameInput || 'รหัส '+cd) : '')+(flagged ? '\u2003ติดธง: รหัสยังไม่มีในรายชื่อ' : ''), '', undoSale);
+        self.okFlash(st.offline ? 'บันทึกในเครื่องแล้ว' : (bdD ? 'บันทึกย้อนหลัง '+thD2(bdD)+' แล้ว' : 'บันทึกการขายแล้ว'), baht(tot), 'ดูรายการ', function(){ self.setState({toastOk:null}); self.go('history'); self.setState({saleId:sale.id}); }, (isTr ? 'โอน '+sale.transferTime : 'เงินสด')+(cd ? '\u2003'+(st.names[cd] || st.nameInput || 'รหัส '+cd) : '')+(flagged ? '\u2003ติดธง: รหัสยังไม่มีในรายชื่อ' : ''), '', undoSale);
       }
     };
 
@@ -1013,6 +1039,7 @@ export class Component extends DCLogic {
       else if (x.transfer > 0) tags.push({label:'โอน'+(x.transferTime ? ' '+x.transferTime : ''), cls:'dtag'});
       if (un && !v) tags.push({label:'รหัสยังไม่จับคู่', cls:'dtag amber'});
       if (x.log && x.log.length && !v) tags.push({label:'แก้ไขแล้ว', cls:'dtag grey'});
+      if (x.backdated && !v) tags.push({label:'บันทึกย้อนหลัง'+(x.rcpt ? ' ใบเสร็จ '+x.rcpt : ''), cls:'dtag amber'});
       return {time:x.time, who:who, whoSub:whoSub, items:itemsText(x), tags:tags, total:baht(tot), shopLabel:SHOPN[x.shop], shopCls:'shoplbl '+x.shop,
         cls:'srow2 '+x.shop+(v ? ' void' : ''), icoCls:'sico '+x.shop, isU:x.shop==='u', isS:x.shop==='s', open:function(){ self.setState({saleId:x.id, saleEdit:null, saleVoidAsk:false}); }};
     };
@@ -1180,7 +1207,7 @@ export class Component extends DCLogic {
     });
     var stockRows = PRODUCTS.filter(function(p){
       if (p.shop !== s.stockShop) return false;
-      if (s.stockFilter==='low') return s.stock[p.id] <= 5 && s.prices[p.id] > 0;
+      if (s.stockFilter==='low') return isLow(p.id);
       if (s.stockFilter==='zero') return !s.prices[p.id];
       return true;
     }).map(function(p){
@@ -1188,7 +1215,7 @@ export class Component extends DCLogic {
       var status, scls;
       if (!pr){ status = 'ยังไม่ตั้งราคา'; scls = 'tag warn'; }
       else if (st <= 0){ status = 'หมด'; scls = 'tag out'; }
-      else if (st <= 5){ status = 'ใกล้หมด'; scls = 'tag warn'; }
+      else if (isLow(p.id)){ status = 'ใกล้หมด'; scls = 'tag warn'; }
       else { status = 'ปกติ'; scls = 'tag ok'; }
       var open = s.restockOpen === p.id;
       return {name:p.name, size:p.size||'—', price: pr?baht(pr):'—', stock:st, status:status, statusCls:scls, isOpen:open, btn: open?'ปิด':'รับเข้า',
@@ -1726,7 +1753,7 @@ export class Component extends DCLogic {
       resetImport2: function(){ self.setState({imp2Step:0, memoLoaded:false, poLoaded:false, impLines:null, rDate:TODAY, replaceId:null, impMemoDoc:null, impPoDoc:null, dupAlert:null}); },
       launch: [['u','sellU','ขายเครื่องแบบ'],['s','sellS','ขายเครื่องเขียน']].map(function(L){
         var td = s.sales.filter(function(x){ return x.date===TODAY && x.shop===L[0]; });
-        var low = PRODUCTS.filter(function(p){ return p.shop===L[0] && s.prices[p.id] > 0 && s.stock[p.id] <= 5; }).length;
+        var low = PRODUCTS.filter(function(p){ return p.shop===L[0] && s.prices[p.id] > 0 && isLow(p.id); }).length;
         var cartN = Object.keys(s[L[0]==='u'?'cartU':'cartS']||{}).length;
         var note = cartN ? 'มีสินค้าค้างในตะกร้า '+cartN+' รายการ' : (low ? 'ใกล้หมด '+low+' รายการ' : 'สต็อกปกติ');
         return {cls:'lcard cnr '+L[0], isU:L[0]==='u', isS:L[0]==='s', title:L[2], today:baht(sum(td)), count:td.length, note:note, go:function(){ self.go(L[1]); }};
@@ -1986,7 +2013,7 @@ export class Component extends DCLogic {
         var files = shopsOut.map(function(k){ return 'สต็อก'+(k==='u' ? 'เครื่องแบบ' : 'เครื่องเขียน')+(s.expVer === 'own' ? ' สำหรับสั่งซื้อ' : '')+' '+d2+ext; });
         var seg = function(list, cur, key){ return list.map(function(o){ return {label:o[1], cls:'segb'+(cur===o[0] ? ' on' : ''), pick:function(){ var u = {}; u[key] = o[0]; self.setState(u); }}; }); };
         var pshop = shopsOut[0], prods = PRODUCTS.filter(function(p){ return p.shop === pshop; });
-        var stc = function(n){ return 'ecell'+(n <= 0 ? ' z' : (n <= 5 ? ' l' : ' g')); };
+        var stc = function(n){ return 'ecell'+(n <= 0 ? ' z' : (n <= 9 ? ' l' : ' g')); };
         var lastCost = function(pid){ var c0 = null; s.receipts.forEach(function(r){ var b = r.batch && s.batches[r.batch]; if (b && b.voided) return; if (r.pid === pid && r.cost && c0 === null) c0 = r.cost; }); return c0; };
         var own = s.expVer === 'own', showC = own, showP = true, showD = own, tot = 0, valP = 0, valC = 0, dTot = 0;
         var mkRow = function(p){ var n = s.stock[p.id]||0, c0 = lastCost(p.id), pr = s.prices[p.id]||0, dn = (DMD[p.id] && DMD[p.id].n) || 0, tn = TERMP[p.id] || 0; tot += n; valP += n*pr; valC += n*(c0||0); dTot += dn;
@@ -2074,7 +2101,7 @@ export class Component extends DCLogic {
         });
         self.setState({sales:sales, stock:sk, saleVoidAsk:false}); self.flash('ยกเลิกการขายแล้ว (คืนสต็อก '+q+' ชิ้น)'); },
       exportFake: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } self.flash('ต้นแบบ: ส่งออก Excel ตามตัวกรองที่เลือก'); },
-      stockView: stockView, tl: {on: tlOn, off: !tlOn, head: tlHead, months: tlMonths, range: thD2(TL0)+' ถึง '+thD2(TODAY), none: !tlHead.length,
+      bd: bd, stockView: stockView, tl: {on: tlOn, off: !tlOn, head: tlHead, months: tlMonths, range: thD2(TL0)+' ถึง '+thD2(TODAY), none: !tlHead.length,
         hiCls:'btn ghost sm tlhib'+(tlOnlyHi ? ' on' : ''), hiLabel: 'เฉพาะที่ไฮไลต์'+(tlHiN ? ' ('+tlHiN+')' : ''), hiPressed: tlOnlyHi ? 'true' : 'false',
         hiTgl: function(){ if (!tlHiN && !tlOnlyHi){ self.flash('แตะดาวหน้าไซส์เพื่อไฮไลต์ก่อน'); return; } self.setState({tlOnlyHi: !tlOnlyHi}); },
         foldLabel: tlAnyFold ? 'กางทั้งหมด' : 'พับทั้งหมด', foldAll: function(){ var f = Object.assign({}, self.state.tlFold||{}), pre = (shopU ? 'u' : 's')+':';
