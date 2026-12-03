@@ -1359,7 +1359,7 @@ export class Component extends DCLogic {
       var tag, tagCls;
       if (!exists){ tag = 'ไซส์ใหม่ (สร้างให้)'; tagCls = 'tag warn'; }
       else if (!pr){ tag = 'ต้องตั้งราคา'; tagCls = 'tag warn'; }
-      else { tag = 'จับคู่แล้ว'; tagCls = 'tag ok'; }
+      else { tag = ''; tagCls = 'iltag-none'; }
       var match = exists ? itemLabel(l.pid) : PMAP[l.base].name+' #'+l.size;
       return {doc:'ในเอกสาร: '+l.doc, match:match, stockTxt:'สต็อก '+st+' → '+(st+q)+(exists ? '' : ' (ไซส์ใหม่)'), askOn: !!DMD[l.pid], askTxt: DMD[l.pid] ? 'มีคนถามหา '+DMD[l.pid].n+' ครั้ง' : '', qty:l.qty, cost: (s.poLoaded && l.cost) ? baht(l.cost) : '—', tag:tag, tagCls:tagCls,
         needPrice: !exists || !pr, price:l.price||'', pid:'ip_'+l.k, qid:'iq_'+l.k, inc:!!l.inc, incAria:'รวมรายการ '+l.doc,

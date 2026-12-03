@@ -2200,6 +2200,9 @@ input,select,textarea{font-size:16px}
 /* import review: list must not shrink inside the scrolling body */
 .mbody > :not(.exbody){flex-shrink:0}
 .ilintro{margin:-4px 0 0}
+.ilhead .ilqh{text-align:center}
+.ilrow > .num:nth-child(3) .ilqty{width:100%;text-align:center}
+.iltag-none{display:none}
 .callout.ilsum{border-style:solid}
 .ilstock{margin-top:2px}
 .ilask{margin-left:10px;color:#9a5b00}
