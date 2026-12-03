@@ -209,6 +209,7 @@ export async function start(){
   if (!u || u.isAnonymous){ DATA.auth = 'login'; return false; }
   DATA.user = u; DATA.me = (u.email || '').toLowerCase();
   DATA.myName = DATA.me === OWNER_EMAIL ? 'Porcelain' : (u.displayName || DATA.me.split('@')[0] || '').split(' ')[0];
+  if (TEST && DATA.me === OWNER_EMAIL) await seedTestCopy();
   await Promise.all(LISTEN.map(async k => {
     const snap = await getDocs(collection(db, C[k]));
     const m = {}; snap.forEach(d => { m[d.id] = d.data(); }); RAW[C[k]] = m;
@@ -222,6 +223,25 @@ export async function start(){
   DATA.auth = 'in';
   buildAll();
   return true;
+}
+
+// Trial mode (?test=1): the first time, copy the real products, roster and settings into the test_ collections,
+// so the owner can try selling, undo and closing the day without touching real records. Sales are not copied.
+async function seedTestCopy(){
+  const have = await getDocs(collection(db, C.uProducts));
+  if (!have.empty) return;
+  const pairs = [['uniform_products', C.uProducts], ['stationary_products', C.sProducts], ['shop_meta', C.meta]];
+  for (const [from, to] of pairs){
+    const snap = await getDocs(collection(db, from));
+    let b = writeBatch(db), n = 0;
+    for (const d of snap.docs){
+      b.set(doc(db, to, d.id), d.data()); n++;
+      if (n === 400){ await b.commit(); b = writeBatch(db); n = 0; }
+    }
+    if (n) await b.commit();
+  }
+  // start the trial drawer at a round number so the closing maths is easy to check
+  await setDoc(doc(db, C.meta, 'settings'), { dStart: { date: bangkokDate(new Date(Date.now() - 86400000)), amt: 1000 } }, { merge: true });
 }
 
 // live updates from other devices and the old apps

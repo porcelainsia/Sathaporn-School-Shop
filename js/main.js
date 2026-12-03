@@ -22,4 +22,9 @@ class LoginOnly extends DCLogic {
     listen(this);
   };
   mount(Component, tpl, root);
+  if (DATA.test){
+    const b = document.createElement('div'); b.className = 'testbar';
+    b.innerHTML = 'โหมดทดลอง · ข้อมูลในหน้านี้แยกจากของจริง <a href="./">กลับไปร้านจริง</a>';
+    document.body.appendChild(b);
+  }
 })();

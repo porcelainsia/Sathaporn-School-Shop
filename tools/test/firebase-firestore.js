@@ -9,7 +9,7 @@ export function doc(db, col, id){ return {col, id}; }
 export function serverTimestamp(){ return {__ts:Date.now()}; }
 export function increment(n){ return {__inc:n}; }
 function snapOf(col){ const m = DB[col] || {}; const docs = Object.keys(m).map(id=>({id, data:()=>JSON.parse(JSON.stringify(m[id]))}));
-  return {docs, metadata:{hasPendingWrites:false}, forEach:(f)=>docs.forEach(f)}; }
+  return {docs, empty: docs.length===0, metadata:{hasPendingWrites:false}, forEach:(f)=>docs.forEach(f)}; }
 export async function getDocs(c){ return snapOf(c.col); }
 export function onSnapshot(c, opts, cb){ subs.push({col:c.col, cb}); cb(snapOf(c.col)); return ()=>{}; }
 function notify(col){ subs.filter(s=>s.col===col).forEach(s=>setTimeout(()=>s.cb(snapOf(col)),0)); }

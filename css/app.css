@@ -38,7 +38,7 @@ html{
 }
 html[data-theme="u"]{--shop:var(--u)}
 html[data-theme="s"]{--shop:var(--s)}
-html:is([data-theme="u"],[data-theme="s"]){--a-paper:color-mix(in srgb,var(--shop) 9%,#fff);--a-tint:color-mix(in srgb,var(--shop) 5%,#fff);--a-soft:color-mix(in srgb,var(--shop) 14%,#fff);--a-line:color-mix(in srgb,var(--shop) 26%,#fff)}
+html:is([data-theme="u"],[data-theme="s"]){--a-paper:#fff;--a-tint:color-mix(in srgb,var(--shop) 5%,#fff);--a-soft:color-mix(in srgb,var(--shop) 14%,#fff);--a-line:color-mix(in srgb,var(--shop) 26%,#fff)}
 html:is([data-theme="u"],[data-theme="s"]) .nav.on{background:var(--shop)}
 html:is([data-theme="u"],[data-theme="s"]) .seg .segb.on{color:color-mix(in srgb,var(--shop) 80%,#000)}
 body{transition:background-color .25s}
@@ -1113,8 +1113,8 @@ html[data-fbstuck] .fbar{box-shadow:0 4px 12px rgba(32,55,79,.12)}
 /* Gradient brand wash: the two shop colours merge on system pages; each shop page leans to its own colour */
 :root{--g-u:color-mix(in srgb,var(--u) 7%,#fff);--g-s:color-mix(in srgb,var(--s) 7%,#fff)}
 .app{background:linear-gradient(135deg in oklch,var(--g-u) 0%,#FFFFFF 55%,var(--g-s) 100%) fixed}
-html[data-theme="u"] .app{background:linear-gradient(160deg in oklch,var(--g-u) 0%,#FFFFFF 70%,color-mix(in srgb,var(--s) 4%,#fff) 100%) fixed}
-html[data-theme="s"] .app{background:linear-gradient(160deg in oklch,var(--g-s) 0%,#FFFFFF 70%,color-mix(in srgb,var(--u) 4%,#fff) 100%) fixed}
+html[data-theme="u"] .app{background:#fff}
+html[data-theme="s"] .app{background:#fff}
 .top,.pinbar,.fbar{background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 .side{background:#fff}
 .kpi.ghero{background:linear-gradient(120deg in oklch,var(--u) 0%,var(--s) 100%);border-color:transparent;color:#fff}
