@@ -2234,3 +2234,13 @@ input,select,textarea{font-size:16px}
 .cz-side{display:flex;flex-direction:column;gap:16px;min-width:0}
 .field .qst{width:100%;margin-top:4px}
 @media (max-width:760px){.cz-row{grid-template-columns:minmax(0,1fr) 96px 60px;padding:8px 12px;gap:10px}.cz-row .qst{width:96px}}
+
+/* reading real files */
+.ilpick{margin-top:6px;width:100%;max-width:360px;height:36px;font-size:14px}
+.tag.bad{background:#FDECEA;color:#A12A1F;border-color:#F2C9C5}
+.rdbusy{position:fixed;inset:0;z-index:200;background:rgba(30,34,40,.28);display:flex;align-items:center;justify-content:center;padding:20px}
+.rdbox{background:#fff;border-radius:16px;padding:20px 24px;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:240px;max-width:360px;text-align:center;box-shadow:0 20px 50px rgba(32,55,79,.3)}
+.rdbox b{font-family:'Kanit',sans-serif;font-weight:600;font-size:15px;word-break:break-word}
+.rdbox small{font-size:13px;color:var(--muted);min-height:18px}
+.rdspin{width:28px;height:28px;border-radius:50%;border:3px solid #E3E6EA;border-top-color:var(--shop,var(--a,#2c3e50));animation:rdspin .8s linear infinite}
+@keyframes rdspin{to{transform:rotate(360deg)}}

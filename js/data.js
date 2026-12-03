@@ -300,6 +300,13 @@ function byKey(list, key){ const m = new Map(); (list || []).forEach(x => m.set(
 
 export function persist(prev, next){
   if (applying || DATA.auth !== 'in') return;
+  // a delivery added a uniform size the shop didn't have yet: create the product first
+  DATA.products.forEach(p => {
+    if (_pmap[p.id] || p.shop !== 'u' || !/^new_/.test(p.id)) return;
+    _pmap[p.id] = p;
+    q(() => setDoc(doc(db, C.uProducts, p.id), { category: p.cat || '', categoryLabel: p.name, size: p.size, price: Number(p.price) || 0,
+      remaining: 0, received: 0, createdAt: serverTimestamp() }));
+  });
   // sales
   if (prev.sales !== next.sales){
     const pm = byKey(prev.sales, x => x.id);

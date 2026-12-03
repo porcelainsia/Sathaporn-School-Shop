@@ -7,3 +7,4 @@
 /* Trial mode banner (?test=1) */
 .testbar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 112px);transform:translateX(-50%);z-index:60;background:#7A4B00;color:#fff;font:600 13px/20px 'Kanit',sans-serif;padding:6px 14px;border-radius:999px;box-shadow:0 6px 16px rgba(0,0,0,.2);white-space:nowrap;pointer-events:auto}
 .testbar a{color:#FFE2A8;margin-left:8px}
+.demorow{display:none !important}

@@ -729,7 +729,7 @@
         <section class="card" style="display: flex; flex-direction: column; gap: 16px">
           <div class="drop">
             <sc-if value="{{imp.noFile}}" hint-placeholder-val="{{true}}"><div class="muted">ลากไฟล์ .xlsx หรือ .csv มาวางที่นี่</div><button class="btn ghost" onClick="{{chooseFile}}">เลือกไฟล์</button></sc-if>
-            <sc-if value="{{imp.hasFile}}" hint-placeholder-val="{{false}}"><div><strong>{{imp.fileName}}</strong></div><div class="small muted hslots"><span>{{imp.fileCount}} คน</span><span>คอลัมน์ที่พบ: รหัส, ชื่อ-นามสกุล, ชั้น/ห้อง</span></div></sc-if>
+            <sc-if value="{{imp.hasFile}}" hint-placeholder-val="{{false}}"><div><strong>{{imp.fileName}}</strong></div><div class="small muted hslots"><span>{{imp.fileCount}} คน</span><span>คอลัมน์ที่พบ: รหัส, ชื่อ-นามสกุล, ชั้น/ห้อง</span></div><sc-if value="{{imp.hasSkip}}" hint-placeholder-val="{{false}}"><div class="small muted">{{imp.skipNote}}</div></sc-if></sc-if>
           </div>
           <div style="display: flex; flex-wrap: wrap; gap: 12px">
             <label class="field" for="term" style="flex: 1 1 160px">ภาคเรียน<input id="term" class="inp" value="{{termInput}}" onChange="{{onTerm}}"></label>
@@ -760,7 +760,7 @@
         <section class="card" style="display: flex; flex-direction: column; gap: 12px">
           <h2>นำเข้าเรียบร้อย</h2>
           <p class="lede" style="margin: 0">รายชื่อภาคเรียน {{imp.doneTerm}} ใช้ตั้งแต่ {{imp.doneEff}} ลองดูที่ประวัติการขายหรือหน้านักเรียน ชั้นเรียนจะเปลี่ยนตามวันที่ขาย</p>
-          <div class="brow cact m"><button class="btn ghost" onClick="{{resetImport}}">รีเซ็ตตัวอย่าง</button><button class="btn" onClick="{{goStudents}}">ไปหน้ารายชื่อนักเรียน</button></div>
+          <div class="brow cact m"><button class="btn ghost" onClick="{{resetImport}}">{{imp.resetLabel}}</button><button class="btn" onClick="{{goStudents}}">ไปหน้ารายชื่อนักเรียน</button></div>
         </section>
       </sc-if>
       </div>
@@ -1126,14 +1126,14 @@
           <div class="{{imp2.memoCls}}">
             <span class="dzico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7L16 7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M8 11L12 11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M13 21.5V21C13 18.1716 13 16.7574 13.8787 15.8787C14.7574 15 16.1716 15 19 15H19.5M20 13.3431V10C20 6.22876 20 4.34315 18.8284 3.17157C17.6569 2 15.7712 2 12 2C8.22877 2 6.34315 2 5.17157 3.17157C4 4.34314 4 6.22876 4 10L4 14.5442C4 17.7892 4 19.4117 4.88607 20.5107C5.06508 20.7327 5.26731 20.9349 5.48933 21.1139C6.58831 22 8.21082 22 11.4558 22C12.1614 22 12.5141 22 12.8372 21.886C12.9044 21.8623 12.9702 21.835 13.0345 21.8043C13.3436 21.6564 13.593 21.407 14.0919 20.9081L18.8284 16.1716C19.4065 15.5935 19.6955 15.3045 19.8478 14.9369C20 14.5694 20 14.1606 20 13.3431Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span>
             <div class="dzt">บันทึกข้อความ</div>
-            <div class="small muted">PDF หรือ Word (.docx)</div>
+            <div class="small muted">Word, PDF หรือรูปถ่าย</div>
             <sc-if value="{{imp2.memoLoaded}}" hint-placeholder-val="{{false}}"><div class="dzfile"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 14L8.5 17.5L19 6.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg><span>{{imp2.memoFile}}</span></div><div class="dzmeta">ที่ <b>{{imp2.memoNo}}</b>, วันที่ <b>{{imp2.memoDate}}</b></div></sc-if>
             <button class="btn ghost sm" onClick="{{pickMemo}}">{{imp2.memoBtn}}</button>
           </div>
           <div class="{{imp2.poCls}}">
             <span class="dzico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13V10.6569C20 9.83935 20 9.4306 19.8478 9.06306C19.6955 8.69552 19.4065 8.40649 18.8284 7.82843L14.0919 3.09188C13.593 2.593 13.3436 2.34355 13.0345 2.19575C12.9702 2.165 12.9044 2.13772 12.8372 2.11401C12.5141 2 12.1614 2 11.4558 2C8.21082 2 6.58831 2 5.48933 2.88607C5.26731 3.06508 5.06508 3.26731 4.88607 3.48933C4 4.58831 4 6.21082 4 9.45584V13M13 2.5V3C13 5.82843 13 7.24264 13.8787 8.12132C14.7574 9 16.1716 9 19 9H19.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M10.5 16V20C10.5 20.9428 10.5 21.4142 10.7929 21.7071C11.0858 22 11.5572 22 12.5 22H14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M4 16L6 19M6 19L8 22M6 19L8 16M6 19L4 22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path><path d="M20.0002 16H17.5C16.9477 16 16.5 16.4477 16.5 17V18C16.5 18.5523 16.9477 19 17.5 19H19.0002C19.5525 19 20.0002 19.4477 20.0002 20V21C20.0002 21.5523 19.5525 22 19.0002 22H16.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></span>
             <div class="dzt">ใบสั่งซื้อ</div>
-            <div class="small muted">PDF หรือ Excel (.xlsx)</div>
+            <div class="small muted">Word, PDF, Excel หรือรูปถ่าย</div>
             <sc-if value="{{imp2.poLoaded}}" hint-placeholder-val="{{false}}"><div class="dzfile"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 14L8.5 17.5L19 6.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg><span>{{imp2.poFile}}</span></div><div class="dzmeta">เลขที่ <b>{{imp2.poNo}}</b>, วันที่ <b>{{imp2.poDate}}</b>, {{imp2.lineCount}} รายการ</div></sc-if>
             <button class="btn ghost sm" onClick="{{pickPo}}">{{imp2.poBtn}}</button>
           </div>
@@ -1169,7 +1169,7 @@
           <sc-for list="{{imp2.lines}}" as="l" hint-placeholder-count="5">
             <div class="{{l.rowCls}}">
               <label class="ilchk"><input type="checkbox" checked="{{l.inc}}" onChange="{{l.toggle}}" aria-label="{{l.incAria}}"></label>
-              <div style="min-width: 0"><div class="ilmatch">{{l.match}}</div><div class="small muted ilstock">{{l.stockTxt}}<sc-if value="{{l.askOn}}" hint-placeholder-val="{{false}}"><span class="ilask">{{l.askTxt}}</span></sc-if></div>
+              <div style="min-width: 0"><sc-if value="{{l.hasDocLine}}" hint-placeholder-val="{{false}}"><div class="small muted ildoc">{{l.docLine}}</div></sc-if><sc-if value="{{l.notPick}}" hint-placeholder-val="{{true}}"><div class="ilmatch">{{l.match}}</div></sc-if><sc-if value="{{l.pickOn}}" hint-placeholder-val="{{false}}"><label class="sr" for="{{l.selId}}">สินค้าในระบบ</label><select id="{{l.selId}}" class="inp ilpick" onChange="{{l.onPick}}"><option value="">เลือกสินค้า…</option><sc-for list="{{l.opts}}" as="o" hint-placeholder-count="3"><option value="{{o.v}}" selected="{{o.sel}}">{{o.t}}</option></sc-for></select></sc-if><div class="small muted ilstock">{{l.stockTxt}}<sc-if value="{{l.askOn}}" hint-placeholder-val="{{false}}"><span class="ilask">{{l.askTxt}}</span></sc-if></div>
                 <sc-if value="{{l.needPrice}}" hint-placeholder-val="{{false}}"><div class="ilprice"><label for="{{l.pid}}" class="small">ราคาขาย</label><input id="{{l.pid}}" class="inp mono" type="number" min="0" placeholder="ใส่ทีหลังได้" value="{{l.price}}" onChange="{{l.onPrice}}"></div></sc-if>
               </div>
               <div class="num"><label class="sr" for="{{l.qid}}">จำนวน</label><span class="sstep qst ilstep"><button onClick="{{l.minus}}" aria-label="ลด">−</button><input id="{{l.qid}}" class="ilqty" type="number" inputmode="numeric" min="0" value="{{l.qty}}" onChange="{{l.onQty}}"><button onClick="{{l.plus}}" aria-label="เพิ่ม">+</button></span></div>

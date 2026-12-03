@@ -79,7 +79,7 @@ function batchTitle(b){ return b.memo ? b.memo.no : (b.po ? b.po.no : (b.memoNo 
 function findDup(batches, receipts, doc, excl){
   var best = null, set = function(o){ if (!best || best.rank < o.rank) best = o; };
   Object.keys(batches).forEach(function(id){ var b = batches[id]; if (b.voided || id === excl) return;
-    [b.memo, b.po].forEach(function(d){ if (!d) return; if (d.file === doc.file) set({reason:'file', id:id, rank:3}); else if (d.no === doc.no) set({reason:'number', id:id, rank:2}); });
+    [b.memo, b.po].forEach(function(d){ if (!d) return; if (d.file === doc.file) set({reason:'file', id:id, rank:3}); else if (doc.no && d.no === doc.no) set({reason:'number', id:id, rank:2}); });
     var lines = doc.lines || IMP_LINES, rs = receipts.filter(function(r){ return r.batch === id; }), m = 0;
     lines.forEach(function(l){ if (rs.some(function(r){ return r.pid === l.pid && r.qty === Number(l.qty); })) m++; });
     if (m >= 2 && m >= 0.7*Math.min(lines.length, rs.length)) set({reason:'data', id:id, rank:1, m:m, n:lines.length});
@@ -121,7 +121,8 @@ var IMP_LINES = [
   {k:'f', doc:'เสื้อนักเรียนชาย ประถม เบอร์ 52', pid:'shirt_m_52', qty:3, cost:210},
   {k:'g', doc:'กางเกงนักเรียนชาย เบอร์ 46', pid:'pants_m_46', qty:3, cost:null},
   {k:'h', doc:'เสื้อพละ ประถม ไซส์ XXL', pid:'pe_shirt_XXL', qty:3, cost:180},
-  {k:'i', doc:'กางเกงพละ ประถม ไซส์ XXL', pid:'pe_pants_XXL', base:'pe_pants_M', size:'XXL', qty:3, cost:160}
+  {k:'i', doc:'กางเกงพละ ประถม ไซส์ XXL', pid:'pe_pants_XXL', base:'pe_pants_M', size:'XXL', qty:3, cost:160},
+  {k:'j', doc:'ผ้าพันคอลูกเสือ (โหลละ 12 ผืน)', pid:'st_scarf_ss', check:true, qty:24, cost:22.75}
 ];
 function saleTotal(s){ return s.items.reduce(function(a,i){ return a+i.qty*i.price; },0); }
 function itemsText(s){ return s.items.map(function(i){ return itemLabel(i.pid)+' ×'+i.qty; }).join(', '); }
@@ -167,6 +168,19 @@ export class Component extends DCLogic {
     else items.push({pid:pid, qty:1, price:price});
     this.setState({saleEdit: Object.assign({}, ed, {items:items, adding:false, addName:''})});
     this.flash('เพิ่ม '+itemLabel(pid)+' แล้ว');
+  }
+  // In the real app js/readers.js adds window.__shopRead, which opens the file and reads it.
+  // The prototype has no reader, so it uses the sample documents.
+  readDoc(kind, sample){
+    var self = this, rd = typeof window !== 'undefined' && window.__shopRead;
+    if (!rd){ this.pickDoc(kind, sample); return; }
+    rd(kind, {products: ALLP}).then(function(doc){
+      if (!doc) return;
+      self.setState({impLines:null});
+      self.pickDoc(kind, doc);
+      var unsure = doc.lines.filter(function(l){ return l.check || !l.pid; }).length;
+      self.flash('อ่านได้ '+doc.lines.length+' รายการ'+(unsure ? ' ตรวจชื่อสินค้า '+unsure+' รายการ' : ''));
+    }, function(err){ self.flash(err && err.message ? err.message : 'อ่านไฟล์ไม่สำเร็จ'); });
   }
   pickDoc(kind, doc){
     var st = this.state, p = {impLines:null};
@@ -1349,22 +1363,33 @@ export class Component extends DCLogic {
     }
     // import dialog
     var lines0 = s.impLines || [];
-    var incLines = lines0.filter(function(l){ return l.inc && Number(l.qty) > 0; });
+    var incLines = lines0.filter(function(l){ return l.inc && Number(l.qty) > 0 && l.pid; });
+    var noPickN = lines0.filter(function(l){ return l.inc && Number(l.qty) > 0 && !l.pid; }).length;
     var CM = s.impMemoDoc || IMP_MEMO, CP = s.impPoDoc || IMP_PO;
     var memoD = CM.date, poD = CP.date;
     var dateChips = [['upload','วันอัปโหลด', TODAY]];
-    if (s.memoLoaded) dateChips.push(['memo','วันที่บันทึก', memoD]);
-    if (s.poLoaded) dateChips.push(['po','วันที่ใบสั่งซื้อ', poD]);
+    if (s.memoLoaded && memoD) dateChips.push(['memo','วันที่บันทึก', memoD]);
+    if (s.poLoaded && poD) dateChips.push(['po','วันที่ใบสั่งซื้อ', poD]);
     var impLinesView = lines0.map(function(l, ix){
-      var exists = !!PMAP[l.pid], pr = exists ? s.prices[l.pid] : 0, st = exists ? s.stock[l.pid] : 0, q = Number(l.qty)||0;
+      var exists = !!(l.pid && PMAP[l.pid]), pr = exists ? s.prices[l.pid] : 0, st = exists ? s.stock[l.pid] : 0, q = Number(l.qty)||0;
+      var noPick = !l.pid, newSize = !exists && !noPick, cur0 = exists ? PMAP[l.pid] : (newSize ? PMAP[l.base] : null);
       var setLine = function(patch){ var arr = self.state.impLines.slice(); arr[ix] = Object.assign({}, arr[ix], patch); self.setState({impLines:arr}); };
       var tag, tagCls;
-      if (!exists){ tag = 'ไซส์ใหม่ (สร้างให้)'; tagCls = 'tag warn'; }
+      if (noPick){ tag = 'เลือกสินค้า'; tagCls = 'tag bad'; }
+      else if (l.check && !l.picked){ tag = 'ตรวจชื่อสินค้า'; tagCls = 'tag warn'; }
+      else if (!exists){ tag = 'ไซส์ใหม่ (สร้างให้)'; tagCls = 'tag warn'; }
       else if (!pr){ tag = 'ต้องตั้งราคา'; tagCls = 'tag warn'; }
       else { tag = ''; tagCls = 'iltag-none'; }
-      var match = exists ? itemLabel(l.pid) : PMAP[l.base].name+' #'+l.size;
-      return {doc:'ในเอกสาร: '+l.doc, match:match, stockTxt:'สต็อก '+st+' → '+(st+q)+(exists ? '' : ' (ไซส์ใหม่)'), askOn: !!DMD[l.pid], askTxt: DMD[l.pid] ? 'มีคนถามหา '+DMD[l.pid].n+' ครั้ง' : '', qty:l.qty, cost: (s.poLoaded && l.cost) ? baht(l.cost) : '—', tag:tag, tagCls:tagCls,
-        needPrice: !exists || !pr, price:l.price||'', pid:'ip_'+l.k, qid:'iq_'+l.k, inc:!!l.inc, incAria:'รวมรายการ '+l.doc,
+      var match = exists ? itemLabel(l.pid) : (newSize ? PMAP[l.base].name+' #'+l.size : 'ยังไม่ได้เลือกสินค้า');
+      var pickOn = noPick || !!l.check, opts = [];
+      if (pickOn){
+        var shop0 = cur0 ? cur0.shop : null;
+        ALLP.forEach(function(p){ if (p.hidden || p.mergedInto || (shop0 && p.shop !== shop0)) return; opts.push({v:p.id, t:itemLabel(p.id), sel: p.id === l.pid}); });
+      }
+      return {doc:'ในเอกสาร: '+l.doc, docLine: pickOn ? 'ในเอกสาร: '+l.doc : '', hasDocLine: pickOn, pickOn: pickOn, notPick: !pickOn, opts: opts,
+        onPick: function(e){ var v = e.target.value; setLine({pid: v || null, base: undefined, size: undefined, picked: !!v}); },
+        match:match, stockTxt: noPick ? 'เลือกสินค้าที่ตรงกับรายการนี้' : 'สต็อก '+st+' → '+(st+q)+(exists ? '' : ' (ไซส์ใหม่)'), askOn: !!DMD[l.pid], askTxt: DMD[l.pid] ? 'มีคนถามหา '+DMD[l.pid].n+' ครั้ง' : '', qty:l.qty, cost: (s.poLoaded && l.cost) ? baht(l.cost) : '—', tag:tag, tagCls:tagCls,
+        needPrice: !noPick && (!exists || !pr), selId:'isel_'+l.k, price:l.price||'', pid:'ip_'+l.k, qid:'iq_'+l.k, inc:!!l.inc, incAria:'รวมรายการ '+l.doc,
         rowCls:'ilrow'+(l.inc?'':' off'),
         toggle:function(){ setLine({inc:!l.inc}); }, minus:function(){ setLine({qty:String(Math.max(0,q-1))}); }, plus:function(){ setLine({qty:String(q+1)}); }, onQty:function(e){ setLine({qty:e.target.value}); }, onPrice:function(e){ setLine({price:e.target.value}); }};
     });
@@ -1404,14 +1429,14 @@ export class Component extends DCLogic {
       steps: (rpB ? ['อัปโหลดไฟล์ที่ถูกต้อง','เทียบและตรวจ','เสร็จ'] : ['อัปโหลด','ตรวจรายการ','เสร็จ']).map(function(l,ix){ var dn = (s.imp2Step||0) > ix || (s.imp2Step||0) === 2; return {label:l, n:String(ix+1), done:dn, notDone:!dn, cls:'pst'+((s.imp2Step||0)===ix && !dn ? ' on' : '')+(dn ? ' done' : '')}; }),
       fill: 'width: '+[0,50,100][s.imp2Step||0]+'%',
       memoLoaded: !!s.memoLoaded, poLoaded: !!s.poLoaded, memoCls:'dz'+(s.memoLoaded?' ok':''), poCls:'dz'+(s.poLoaded?' ok':''),
-      memoFile: CM.file, memoNo: CM.no, memoDate: thDate(memoD), poFile: CP.file, poNo: CP.no, poDate: thDate(poD), lineCount: ((s.poLoaded && CP.lines) || (s.memoLoaded && CM.lines) || IMP_LINES).length,
+      memoFile: CM.file, memoNo: CM.no || 'ไม่พบ', memoDate: memoD ? thDate(memoD) : 'ไม่พบ', poFile: CP.file, poNo: CP.no || 'ไม่พบ', poDate: poD ? thDate(poD) : 'ไม่พบ', lineCount: ((s.poLoaded && CP.lines) || (s.memoLoaded && CM.lines) || IMP_LINES).length,
       memoBtn: s.memoLoaded ? 'เปลี่ยนไฟล์' : 'เลือกไฟล์', poBtn: s.poLoaded ? 'เปลี่ยนไฟล์' : 'เลือกไฟล์',
       dateVal: s.rDate || TODAY,
       dateChips: dateChips.map(function(d){ return {label:d[1], val:thShort(d[2]), cls:'chip'+((s.rDate||TODAY)===d[2]?' on':''), pick:function(){ self.setState({rDate:d[2]}); }}; }),
       lines: impLinesView, linesCls:'ilines'+(s.poLoaded ? '' : ' nocost'),
       summary: 'จะรับเข้า '+incLines.length+' รายการ รวม '+totQty+' ชิ้น ลงวันที่ '+thDate(s.rDate||TODAY)
         + (s.poLoaded ? ', ต้นทุนรวม '+baht(totCost)+(withCost.length < incLines.length ? ' (ไม่รวม '+(incLines.length-withCost.length)+' รายการที่ไม่มีราคาใน PO)' : '') : ' (ไม่ได้แนบ PO จึงยังไม่มีต้นทุน)')
-        + (newCount ? ', สร้างไซส์ใหม่ '+newCount : '') + (needP ? ', ยังไม่ตั้งราคา '+needP+' ไซส์ (ตั้งทีหลังได้)' : ''),
+        + (newCount ? ', สร้างไซส์ใหม่ '+newCount : '') + (noPickN ? ', ยังไม่ได้เลือกสินค้า '+noPickN+' รายการ (จะไม่รับเข้า)' : '') + (needP ? ', ยังไม่ตั้งราคา '+needP+' ไซส์ (ตั้งทีหลังได้)' : ''),
       doneText: s.impDone || ''
     };
     // receipts history: one card per delivery
@@ -1559,21 +1584,22 @@ export class Component extends DCLogic {
     var curClasses = {};
     Object.keys(s.names).forEach(function(c){ var cl = self.classFor(c,'9999-12-31'); if (cl) curClasses[c] = cl; });
     var newRows = [], changes = [], missing = [], same = 0, matchTotal = 0;
-    Object.keys(NEW_FILE.classes).forEach(function(c){
-      var to = NEW_FILE.classes[c];
+    var NF = s.rosterFile || NEW_FILE;
+    Object.keys(NF.classes).forEach(function(c){
+      var to = NF.classes[c];
       if (!s.names[c]){
         var m = s.sales.filter(function(x){ return x.code===c && self.isUnmatched(x) && x.date >= s.effDate; }).length;
         matchTotal += m;
-        newRows.push({code:c, name:NEW_FILE.names[c]||'', cls:to, match: m ? 'จับคู่ยอดขาย '+m+' รายการ' : 'ยังไม่มียอดขาย', matchCls: m ? 'tag ok' : 'tag off'});
+        newRows.push({code:c, name:NF.names[c]||'', cls:to, match: m ? 'จับคู่ยอดขาย '+m+' รายการ' : 'ยังไม่มียอดขาย', matchCls: m ? 'tag ok' : 'tag off'});
       } else if (curClasses[c] && curClasses[c] !== to){
         changes.push({code:c, name:s.names[c], from:curClasses[c], to:to});
       } else same++;
     });
-    if (latest) Object.keys(latest.classes).forEach(function(c){ if (!NEW_FILE.classes[c]) missing.push({code:c, name:s.names[c]||''}); });
+    if (latest) Object.keys(latest.classes).forEach(function(c){ if (!NF.classes[c]) missing.push({code:c, name:s.names[c]||''}); });
     var hasR2 = s.rosters.length > 1;
     var imp = {
       s0: s.importStep===0, s1: s.importStep===1, s2: s.importStep===2,
-      noFile: !s.fileChosen, hasFile: s.fileChosen, fileName: NEW_FILE.fileName, fileCount: Object.keys(NEW_FILE.classes).length,
+      noFile: !s.fileChosen, hasFile: s.fileChosen, fileName: NF.fileName, fileCount: Object.keys(NF.classes).length, skipNote: NF.skipped && NF.skipped.length ? 'ข้าม '+NF.skipped.length+' คนที่ไม่มีเลขประจำตัว ('+NF.skipped.map(function(x){ return x.name+' '+x.cls; }).slice(0,3).join(', ')+(NF.skipped.length > 3 ? ' …' : '')+')' : '', hasSkip: !!(NF.skipped && NF.skipped.length), resetLabel: s.rosterFile ? 'นำเข้าไฟล์อื่น' : 'รีเซ็ตตัวอย่าง',
       effLabel: effL, newRows:newRows, newCount:newRows.length, changes:changes, changeCount:changes.length, missing:missing, missingCount:missing.length,
       sameCount: same, matchTotal: matchTotal, doneTerm: s.doneTerm, doneEff: s.doneEff
     };
@@ -1722,8 +1748,8 @@ export class Component extends DCLogic {
         self.flash('รับเข้า '+itemLabel(st.editId)+' +'+q+' แล้ว'); },
       openImport: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } var st = self.state; self.setState(st.replaceId ? {imp2Open:true, imp2Step:0, memoLoaded:false, poLoaded:false, impLines:null, rDate:TODAY, replaceId:null, impMemoDoc:null, impPoDoc:null, dupAlert:null} : {imp2Open:true}); },
       closeImport: function(){ var st = self.state; self.setState(st.imp2Step===2 || st.replaceId ? {imp2Open:false, imp2Step:0, memoLoaded:false, poLoaded:false, impLines:null, rDate:TODAY, replaceId:null, impMemoDoc:null, impPoDoc:null, dupAlert:null} : {imp2Open:false}); },
-      pickMemo: function(){ self.pickDoc('memo', IMP_MEMO); },
-      pickPo: function(){ self.pickDoc('po', IMP_PO); },
+      pickMemo: function(){ self.readDoc('memo', IMP_MEMO); },
+      pickPo: function(){ self.readDoc('po', IMP_PO); },
       toReview: function(){ var st = self.state; if (!st.memoLoaded && !st.poLoaded){ self.flash('เลือกบันทึกข้อความหรือ PO อย่างน้อยหนึ่งไฟล์'); return; }
         var src = (st.poLoaded && st.impPoDoc && st.impPoDoc.lines) || (st.memoLoaded && st.impMemoDoc && st.impMemoDoc.lines) || IMP_LINES;
         self.setState({imp2Step:1, impLines: st.impLines || src.map(function(l){ return Object.assign({}, l, {inc:true, price:''}); })}); },
@@ -1738,7 +1764,7 @@ export class Component extends DCLogic {
         var base = st.receipts, oq = 0;
         if (old){ base = st.receipts.filter(function(r){ return r.batch !== rpId; }); st.receipts.forEach(function(r){ if (r.batch === rpId){ sk[r.pid] = (sk[r.pid]||0) - r.qty; oq += r.qty; } }); }
         (st.impLines||[]).forEach(function(l){
-          var q = Number(l.qty)||0; if (!l.inc || q <= 0) return;
+          var q = Number(l.qty)||0; if (!l.inc || q <= 0 || !l.pid) return;
           if (!PMAP[l.pid]){ var b = PMAP[l.base]; var np = Object.assign({}, b, {id:l.pid, size:l.size, price:0, stock:0});
             var at = 0; ALLP.forEach(function(p, i){ if (p.name===b.name) at = i; }); ALLP.splice(at+1, 0, np); PMAP[np.id] = np; sk[np.id] = 0; pr[np.id] = 0; made++; }
           sk[l.pid] = (sk[l.pid]||0) + q; if (Number(l.price) > 0) pr[l.pid] = Number(l.price);
@@ -2137,16 +2163,21 @@ export class Component extends DCLogic {
       rosterRows: rosterRows, importSteps: importSteps, importNow: String((s.importStep||0)+1), importFill: 'width: '+[0,50,100][s.importStep||0]+'%', imp: imp, termInput: s.termInput, effDate: s.effDate,
       onTerm: function(e){ self.setState({termInput:e.target.value}); },
       onEff: function(e){ self.setState({effDate:e.target.value}); },
-      chooseFile: function(){ self.setState({fileChosen:true}); },
-      toPreview: function(){ if (!self.state.fileChosen){ self.flash('เลือกไฟล์ก่อน'); return; } if (!self.state.effDate){ self.flash('เลือกวันที่เริ่มใช้'); return; } if (self.state.rosters.length > 1){ self.flash('ต้นแบบนี้นำเข้าได้ครั้งเดียว กดรีเซ็ตก่อน'); return; } self.setState({importStep:1}); },
+      chooseFile: function(){
+        var rd = typeof window !== 'undefined' && window.__shopRead;
+        if (!rd){ self.setState({fileChosen:true}); return; }
+        rd('roster').then(function(f){ if (f) self.setState({fileChosen:true, rosterFile:f}); }, function(err){ self.flash(err && err.message ? err.message : 'อ่านไฟล์ไม่สำเร็จ'); });
+      },
+      toPreview: function(){ if (!self.state.fileChosen){ self.flash('เลือกไฟล์ก่อน'); return; } if (!self.state.effDate){ self.flash('เลือกวันที่เริ่มใช้'); return; } if (!self.state.rosterFile && self.state.rosters.length > 1){ self.flash('ต้นแบบนี้นำเข้าได้ครั้งเดียว กดรีเซ็ตก่อน'); return; } self.setState({importStep:1}); },
       backToForm: function(){ self.setState({importStep:0}); },
       confirmImport: function(){
         var st = self.state;
-        var r2 = {id:'r2', term:st.termInput||'ไม่ระบุ', eff:st.effDate, classes:Object.assign({}, NEW_FILE.classes)};
-        self.setState({rosters: st.rosters.concat([r2]), names: Object.assign({}, st.names, NEW_FILE.names), importStep:2, doneTerm:r2.term, doneEff:thDate(r2.eff)});
+        var NF = st.rosterFile || NEW_FILE;
+        var r2 = {id: st.rosterFile ? 'r'+Date.now() : 'r2', term:st.termInput||'ไม่ระบุ', eff:st.effDate, classes:Object.assign({}, NF.classes)};
+        self.setState({rosterFile:null, rosters: st.rosters.concat([r2]), names: Object.assign({}, st.names, NF.names), importStep:2, doneTerm:r2.term, doneEff:thDate(r2.eff)});
         self.flash('นำเข้ารายชื่อแล้ว');
       },
-      resetImport: function(){ self.setState({rosters:DATA.rosters.slice(), names:Object.assign({}, BASE_NAMES), importStep:0, fileChosen:false}); },
+      resetImport: function(){ if (typeof window !== 'undefined' && window.__shopRead){ self.setState({importStep:0, fileChosen:false, rosterFile:null}); return; } self.setState({rosters:DATA.rosters.slice(), names:Object.assign({}, BASE_NAMES), importStep:0, fileChosen:false}); },
       staffRows: staffRows, newStaff: s.newStaff,
       onNewStaff: function(e){ self.setState({newStaff:e.target.value}); },
       addStaff: function(){ var v = (self.state.newStaff||'').trim(); if (!v){ self.flash('กรอกอีเมลก่อน'); return; } self.setState({staff:self.state.staff.concat([{name:'ครูผู้ช่วยใหม่', email:v}]), newStaff:''}); self.flash('เพิ่ม '+v+' แล้ว'); },
