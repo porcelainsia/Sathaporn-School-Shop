@@ -2217,3 +2217,17 @@ input,select,textarea{font-size:16px}
 .ilines.nocost .ilhead,.ilines.nocost .ilrow{grid-template-columns:32px minmax(0,1fr) 132px 120px}
 .ilines.nocost .ilhead > span:nth-child(4),.ilines.nocost .ilrow > div:nth-child(4){display:none}
 @media (max-width:760px){.ilines.nocost .ilrow{grid-template-columns:28px minmax(0,1fr) 120px}}
+
+/* shared number stepper: − [typed number] + */
+.sstep.qst{margin:0;width:120px;max-width:100%;height:40px;flex-shrink:0;box-sizing:border-box}
+.ilstep.qst{width:100%}
+.qst button{width:38px;height:36px;flex-shrink:0}
+.qst input{flex:1 1 0;width:0;min-width:0;height:36px;padding:0;border:0;background:none;text-align:center;font-weight:700;font-size:16px;font-family:inherit;color:var(--a-ink,#1e2228);-moz-appearance:textfield;appearance:textfield}
+.qst input::-webkit-inner-spin-button,.qst input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.qst input:focus{outline:none}
+.qst input::placeholder{color:#B3B9C0;font-weight:500}
+.qst:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--shop,var(--a)) 20%,transparent)}
+.cz-row{grid-template-columns:minmax(0,1fr) 120px 76px}
+.cz-side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.field .qst{width:100%;margin-top:4px}
+@media (max-width:760px){.cz-row{grid-template-columns:minmax(0,1fr) 112px 64px;padding:8px 12px;gap:8px}}
