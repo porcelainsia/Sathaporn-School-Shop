@@ -1172,7 +1172,7 @@
               <div style="min-width: 0"><div class="ilmatch">{{l.match}}</div><div class="small muted ilstock">{{l.stockTxt}}<sc-if value="{{l.askOn}}" hint-placeholder-val="{{false}}"><span class="ilask">{{l.askTxt}}</span></sc-if></div>
                 <sc-if value="{{l.needPrice}}" hint-placeholder-val="{{false}}"><div class="ilprice"><label for="{{l.pid}}" class="small">ราคาขาย</label><input id="{{l.pid}}" class="inp mono" type="number" min="0" placeholder="ใส่ทีหลังได้" value="{{l.price}}" onChange="{{l.onPrice}}"></div></sc-if>
               </div>
-              <div class="num"><label class="sr" for="{{l.qid}}">จำนวน</label><input id="{{l.qid}}" class="inp mono ilqty" type="number" min="0" value="{{l.qty}}" onChange="{{l.onQty}}"></div>
+              <div class="num"><label class="sr" for="{{l.qid}}">จำนวน</label><span class="sstep ilstep"><button onClick="{{l.minus}}" aria-label="ลด">−</button><input id="{{l.qid}}" class="ilqty" type="number" inputmode="numeric" min="0" value="{{l.qty}}" onChange="{{l.onQty}}"><button onClick="{{l.plus}}" aria-label="เพิ่ม">+</button></span></div>
               <div class="num mono small">{{l.cost}}</div>
               <div><span class="{{l.tagCls}}">{{l.tag}}</span></div>
             </div>

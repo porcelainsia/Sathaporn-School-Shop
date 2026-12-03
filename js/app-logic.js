@@ -1364,7 +1364,7 @@ export class Component extends DCLogic {
       return {doc:'ในเอกสาร: '+l.doc, match:match, stockTxt:'สต็อก '+st+' → '+(st+q)+(exists ? '' : ' (ไซส์ใหม่)'), askOn: !!DMD[l.pid], askTxt: DMD[l.pid] ? 'มีคนถามหา '+DMD[l.pid].n+' ครั้ง' : '', qty:l.qty, cost: (s.poLoaded && l.cost) ? baht(l.cost) : '—', tag:tag, tagCls:tagCls,
         needPrice: !exists || !pr, price:l.price||'', pid:'ip_'+l.k, qid:'iq_'+l.k, inc:!!l.inc, incAria:'รวมรายการ '+l.doc,
         rowCls:'ilrow'+(l.inc?'':' off'),
-        toggle:function(){ setLine({inc:!l.inc}); }, onQty:function(e){ setLine({qty:e.target.value}); }, onPrice:function(e){ setLine({price:e.target.value}); }};
+        toggle:function(){ setLine({inc:!l.inc}); }, minus:function(){ setLine({qty:String(Math.max(0,q-1))}); }, plus:function(){ setLine({qty:String(q+1)}); }, onQty:function(e){ setLine({qty:e.target.value}); }, onPrice:function(e){ setLine({price:e.target.value}); }};
     });
     var totQty = incLines.reduce(function(a,l){ return a+(Number(l.qty)||0); },0);
     var withCost = incLines.filter(function(l){ return s.poLoaded && l.cost; });

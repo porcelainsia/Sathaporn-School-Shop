@@ -2201,11 +2201,19 @@ input,select,textarea{font-size:16px}
 .mbody > :not(.exbody){flex-shrink:0}
 .ilintro{margin:-4px 0 0}
 .ilhead .ilqh{text-align:center}
-.ilrow > .num:nth-child(3) .ilqty{width:100%;text-align:center}
+.ilhead,.ilrow,.ilines.nocost .ilhead,.ilines.nocost .ilrow{grid-template-columns:32px minmax(0,1fr) 132px 84px 120px}
+.ilines.nocost .ilhead,.ilines.nocost .ilrow{grid-template-columns:32px minmax(0,1fr) 132px 120px}
+.ilstep{margin:0;width:100%}
+.ilstep button{width:40px;flex-shrink:0}
+.ilstep .ilqty{flex:1 1 0;width:0;min-width:0;height:36px;padding:0;border:0;background:none;text-align:center;font-weight:700;font-size:16px;font-family:inherit;color:var(--a-ink,#1e2228);-moz-appearance:textfield;appearance:textfield}
+.ilstep .ilqty::-webkit-inner-spin-button,.ilstep .ilqty::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.ilstep .ilqty:focus{outline:none}
+.ilstep:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--shop,var(--a)) 20%,transparent)}
+@media (max-width:760px){.ilrow,.ilines.nocost .ilrow{grid-template-columns:28px minmax(0,1fr) 120px}}
 .iltag-none{display:none}
 .callout.ilsum{border-style:solid}
 .ilstock{margin-top:2px}
-.ilask{margin-left:10px;color:#9a5b00}
-.ilines.nocost .ilhead,.ilines.nocost .ilrow{grid-template-columns:32px minmax(0,1fr) 84px 120px}
+.ilask{margin-left:10px;color:#9a5b00;white-space:nowrap;display:inline-block}
+.ilines.nocost .ilhead,.ilines.nocost .ilrow{grid-template-columns:32px minmax(0,1fr) 132px 120px}
 .ilines.nocost .ilhead > span:nth-child(4),.ilines.nocost .ilrow > div:nth-child(4){display:none}
-@media (max-width:760px){.ilines.nocost .ilrow{grid-template-columns:28px minmax(0,1fr) 80px}}
+@media (max-width:760px){.ilines.nocost .ilrow{grid-template-columns:28px minmax(0,1fr) 120px}}
