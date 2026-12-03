@@ -1268,11 +1268,16 @@ export class Component extends DCLogic {
       groups.forEach(function(g){ g.sumTxt = shopU ? g.sum+' ชิ้น' : (g.tiles[0].price); });
       return Object.assign({title:c[1], tlCls:'tlgrid'+(shopU ? '' : ' wide'), tlHeads: shopU, giCls:'gico '+(shopU ? 'gi-boy' : 'gi-'+c[0]), total:total, ledCls: shopU ? 'led' : 'led two', groups:groups, tilesCls: shopU ? 'stiles' : 'stiles wide'}, iconFlags(c[2]), sFlags(c[2]));
     }).filter(function(c){ return c.groups.length; });
+    var tlQ = (s.tlQ||'').trim().toLowerCase(), tlToks = tlQ ? tlQ.split(/\s+/) : [];
+    var tlMatch = function(p, colTitle){ if (!tlToks.length) return true; var hay = (p.name+' '+colTitle).toLowerCase(), sz = String(p.size||'').toLowerCase();
+      return tlToks.every(function(t){ var tt = t.replace(/^#/, ''); return (sz && sz === tt) || hay.indexOf(t) >= 0; }); };
+    var tlJumpList = [];
     if (tlOn) stockCols = stockCols.map(function(c){
-      var ck = (shopU ? 'u' : 's')+':'+c.title, cf = !!tlFold[ck];
+      var ck = (shopU ? 'u' : 's')+':'+c.title, cf = !!tlFold[ck] && !tlToks.length;
       var gs = c.groups.map(function(g){
-        var gk = ck+':'+g.name, rows = (g.tl||[]).filter(function(r){ return !tlOnlyHi || r.hi; }), gf = !!tlFold[gk] && !tlOnlyHi, nh = rows.filter(function(r){ return r.hi; }).length;
-        return Object.assign({}, g, {tl: gf ? [] : rows, tlShow: rows.length > 0, gOpen: !gf, gCls:'tlg'+(gf ? ' shut' : ''), gExp: gf ? 'false' : 'true', gMeta: (shopU ? (g.tl||[]).length+' ไซส์' : '')+(nh ? (shopU ? ' · ' : '')+'★ '+nh : ''), gTgl: function(){ tlSetFold(gk, !gf); }});
+        var gk = ck+':'+g.name, rows = (g.tl||[]).filter(function(r){ return (!tlOnlyHi || r.hi) && tlMatch(PMAP[r.id], c.title); }), gf = !!tlFold[gk] && !tlOnlyHi && !tlToks.length, nh = rows.filter(function(r){ return r.hi; }).length;
+        var gid = 'tlg-'+gk.replace(/[^a-zA-Z0-9\u0E00-\u0E7F]+/g, '-'); if (rows.length) tlJumpList.push({col:c.title, name:g.name, id:gid, n:rows.length});
+        return Object.assign({}, g, {tlId:gid, tl: gf ? [] : rows, tlShow: rows.length > 0, gOpen: !gf, gCls:'tlg'+(gf ? ' shut' : ''), gExp: gf ? 'false' : 'true', gMeta: (shopU ? (g.tl||[]).length+' ไซส์' : '')+(nh ? (shopU ? ' · ' : '')+'★ '+nh : ''), gTgl: function(){ tlSetFold(gk, !gf); }});
       }).filter(function(g){ return g.tlShow; });
       return Object.assign({}, c, {groups: cf && !tlOnlyHi ? [] : gs, cOpen: !cf || tlOnlyHi, cCls:'ucolh lh tlch'+(cf && !tlOnlyHi ? ' shut' : ''), cExp: cf ? 'false' : 'true', cTgl: function(){ tlSetFold(ck, !cf); }, tlHas: gs.length > 0});
     }).filter(function(c){ return c.tlHas; });
@@ -2074,7 +2079,12 @@ export class Component extends DCLogic {
         hiTgl: function(){ if (!tlHiN && !tlOnlyHi){ self.flash('แตะดาวหน้าไซส์เพื่อไฮไลต์ก่อน'); return; } self.setState({tlOnlyHi: !tlOnlyHi}); },
         foldLabel: tlAnyFold ? 'กางทั้งหมด' : 'พับทั้งหมด', foldAll: function(){ var f = Object.assign({}, self.state.tlFold||{}), pre = (shopU ? 'u' : 's')+':';
           Object.keys(f).forEach(function(k){ if (k.indexOf(pre) === 0) delete f[k]; }); if (!tlAnyFold) tlAllKeys.forEach(function(k){ f[k] = 1; }); self.setState({tlFold:f}); tlSave(f, self.state.tlHi||{}); },
-        empty: tlOnlyHi && !stockCols.length}, stockShopChips: stockShopChips, stockChips: stockChips, stockRows: stockRows, stockEmpty: stockCols.length === 0,
+        empty: (tlOnlyHi || tlToks.length) && !stockCols.length, emptyTxt: tlToks.length ? 'ไม่พบ “'+(s.tlQ||'').trim()+'” ในร้านนี้' : 'ยังไม่มีไซส์ที่ไฮไลต์ในร้านนี้',
+        q: s.tlQ||'', hasQ: !!tlQ, onQ: function(e){ self.setState({tlQ:e.target.value, tlJump:false}); }, clearQ: function(){ self.setState({tlQ:'', tlQOpen:false}); },
+        qOpen: !!s.tlQOpen || !!tlQ, qClosed: !(s.tlQOpen || tlQ), openQ: function(){ self.setState({tlQOpen:true, tlJump:false}); },
+        barCls: 'stkview pinbar'+((s.tlQOpen || tlQ) ? ' qon' : ''), qHint: tlQ ? (function(){ var n = 0; stockCols.forEach(function(c){ c.groups.forEach(function(g){ n += (g.tl||[]).length; }); }); return n+' ไซส์'; })() : '',
+        jumpOpen: !!s.tlJump, jumpTgl: function(){ self.setState({tlJump: !self.state.tlJump}); }, jumpClose: function(){ self.setState({tlJump:false}); },
+        jumps: (function(){ var out = [], last = ''; tlJumpList.forEach(function(j){ out.push({isHead: j.col !== last, head: j.col, name: j.name, n: j.n+(shopU ? ' ไซส์' : ''), go: function(){ self.setState({tlJump:false}); setTimeout(function(){ var el = document.getElementById(j.id); if (!el) return; var off = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tl3')) || 260; window.scrollTo({top: el.getBoundingClientRect().top + window.scrollY - off + 42, behavior:'smooth'}); }, 0); }}); last = j.col; }); return out; })()}, stockShopChips: stockShopChips, stockChips: stockChips, stockRows: stockRows, stockEmpty: stockCols.length === 0,
       restockQty: s.restockQty, restockMemo: s.restockMemo, receipts: receipts,
       onRQty: function(e){ self.setState({restockQty:e.target.value}); },
       onRMemo: function(e){ self.setState({restockMemo:e.target.value}); },

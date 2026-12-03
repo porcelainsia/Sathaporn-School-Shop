@@ -2132,3 +2132,30 @@ input,select,textarea{font-size:16px}
   .tlq{min-width:20px;height:18px;padding:0 3px;font-size:10.5px;line-height:15px}
   .tlrange{display:none}.stkview.pinbar{flex-wrap:nowrap}.stkview .segb{min-width:88px}.tlact .btn span{display:none}.tlact .btn{width:40px;padding:0;justify-content:center}
 }
+
+/* timeline: find a size */
+.stkview.pinbar{flex-wrap:nowrap}
+.tlq-box{flex:1;min-width:160px;max-width:300px;height:40px;display:flex;align-items:center;gap:8px;padding:0 6px 0 12px;box-sizing:border-box;border:1px solid #D5D9DE;border-radius:10px;background:#fff}
+.tlq-box:focus-within{border-color:var(--a-ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--a) 18%,transparent)}
+.tlq-i{display:grid;color:var(--muted)}
+.tlq-in{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;font-size:14px;color:var(--ink)}
+.tlq-n{font:500 12px 'Kanit',sans-serif;color:var(--muted);white-space:nowrap}
+.tlq-x{width:28px;height:28px;border:0;background:none;border-radius:7px;display:grid;place-items:center;color:var(--muted);cursor:pointer;visibility:hidden}
+.qon .tlq-x{visibility:visible}
+.tlq-open{display:none}
+.tljw{position:relative}
+.tljb{display:inline-flex;align-items:center;gap:6px}
+.tljscrim{position:fixed;inset:0;border:0;background:transparent;z-index:30;cursor:default}
+.tljm{position:absolute;top:calc(100% + 6px);left:0;z-index:31;width:280px;max-height:min(420px,60vh);overflow:auto;background:#fff;border:1px solid #E3E6EA;border-radius:12px;box-shadow:0 12px 32px rgba(32,40,55,.18);padding:6px}
+.tljh{font:600 11px 'Kanit',sans-serif;color:var(--muted);letter-spacing:.04em;padding:8px 10px 4px}
+.tlji{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;border:0;background:none;padding:8px 10px;border-radius:8px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;text-align:left}
+.tlji:hover{background:var(--a-soft)}
+.tlji small{color:var(--muted);font:500 12px 'Kanit'}
+@media (max-width:760px){
+  .tlq-box{display:none}.tlq-open{display:inline-flex;width:40px;padding:0;justify-content:center}
+  .tljb span{display:none}.tljb{width:40px;padding:0;justify-content:center}
+  .stkview .segb{min-width:76px}
+  .qon .seg,.qon .tlq-open,.qon .tljw,.qon .tlact{display:none}
+  .qon .tlq-box{display:flex;max-width:none}
+  .tljm{left:auto;right:-96px;width:min(300px,calc(100vw - 32px))}
+}
