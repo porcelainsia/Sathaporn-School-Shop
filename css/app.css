@@ -2190,8 +2190,9 @@ input,select,textarea{font-size:16px}
 /* shop popups (close the day, drawer money) take the shop's muted colour */
 .mpanel.cz.u{--pbg:color-mix(in srgb,var(--u) 6%,#fff);--shop:var(--u)}
 .mpanel.cz.s,.mpanel.mvp{--pbg:color-mix(in srgb,var(--s) 6%,#fff);--shop:var(--s)}
-.mpanel:is(.cz.u,.cz.s,.mvp){background:var(--pbg)}
-.mpanel:is(.cz.u,.cz.s,.mvp) > .mhead.mhead,.mpanel.mpanel:is(.cz.u,.cz.s,.mvp) > :is(.brow,.mfoot){background:var(--pbg)}
+.mpanel:is(.cz.u,.cz.s,.mvp){--pbg:color-mix(in srgb,var(--shop) 9%,#fff);background:linear-gradient(180deg,var(--pbg) 0,var(--pbg) 80px,#fff 75%)}
+.mpanel:is(.cz.u,.cz.s,.mvp) > .mhead.mhead{background:var(--pbg)}
+.mpanel.mpanel:is(.cz.u,.cz.s,.mvp) > :is(.brow,.mfoot){background:#fff}
 .mpanel:is(.cz.u,.cz.s,.mvp) .mhead > .gico.rvico{background:color-mix(in srgb,var(--shop) 14%,#fff);color:color-mix(in srgb,var(--shop) 80%,#000)}
 .cz .cz-list,.cz .cz-mv,.mvp .seg{background:#fff}
 .mvp .mvsum{background:color-mix(in srgb,var(--shop) 10%,#fff)}
