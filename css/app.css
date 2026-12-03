@@ -2186,3 +2186,12 @@ input,select,textarea{font-size:16px}
 .bdwarn::before{content:"⚠ ";}
 .bdtag{flex-shrink:0;font:600 11px/20px 'Kanit',sans-serif;padding:0 8px;border-radius:999px;background:#FFF1D6;color:#7A4B00;border:1px solid #E8B85A;white-space:nowrap}
 @media (max-width:760px){.dockt:has(.bdtag) .dsum{display:none}.bdform{grid-template-columns:1fr 1fr}.bdform label:last-child{grid-column:1/-1}.bdpop{right:-8px}.bdchip span{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bdbar{flex-wrap:wrap}.bdback{width:100%}}
+
+/* shop popups (close the day, drawer money) take the shop's muted colour */
+.mpanel.cz.u{--pbg:color-mix(in srgb,var(--u) 6%,#fff);--shop:var(--u)}
+.mpanel.cz.s,.mpanel.mvp{--pbg:color-mix(in srgb,var(--s) 6%,#fff);--shop:var(--s)}
+.mpanel:is(.cz.u,.cz.s,.mvp){background:var(--pbg)}
+.mpanel:is(.cz.u,.cz.s,.mvp) > .mhead.mhead,.mpanel.mpanel:is(.cz.u,.cz.s,.mvp) > :is(.brow,.mfoot){background:var(--pbg)}
+.mpanel:is(.cz.u,.cz.s,.mvp) .mhead > .gico.rvico{background:color-mix(in srgb,var(--shop) 14%,#fff);color:color-mix(in srgb,var(--shop) 80%,#000)}
+.cz .cz-list,.cz .cz-mv,.mvp .seg{background:#fff}
+.mvp .mvsum{background:color-mix(in srgb,var(--shop) 10%,#fff)}
