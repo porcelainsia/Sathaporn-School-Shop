@@ -1359,9 +1359,9 @@ export class Component extends DCLogic {
       var tag, tagCls;
       if (!exists){ tag = 'ไซส์ใหม่ (สร้างให้)'; tagCls = 'tag warn'; }
       else if (!pr){ tag = 'ต้องตั้งราคา'; tagCls = 'tag warn'; }
-      else { tag = 'ตรงกัน'; tagCls = 'tag ok'; }
-      var match = (exists ? itemLabel(l.pid)+'\u2003'+st+' → '+(st+q) : PMAP[l.base].name+' #'+l.size+'\u2003ใหม่ 0 → '+q)+(DMD[l.pid] ? '\u2003ลูกค้าถามหา '+DMD[l.pid].n+' ครั้ง' : '')+(exists ? '\u2003'+sugg(l.pid).text : '');
-      return {doc:l.doc, match:match, qty:l.qty, cost: (s.poLoaded && l.cost) ? baht(l.cost) : '—', tag:tag, tagCls:tagCls,
+      else { tag = 'จับคู่แล้ว'; tagCls = 'tag ok'; }
+      var match = exists ? itemLabel(l.pid) : PMAP[l.base].name+' #'+l.size;
+      return {doc:'ในเอกสาร: '+l.doc, match:match, stockTxt:'สต็อก '+st+' → '+(st+q)+(exists ? '' : ' (ไซส์ใหม่)'), askOn: !!DMD[l.pid], askTxt: DMD[l.pid] ? 'มีคนถามหา '+DMD[l.pid].n+' ครั้ง' : '', qty:l.qty, cost: (s.poLoaded && l.cost) ? baht(l.cost) : '—', tag:tag, tagCls:tagCls,
         needPrice: !exists || !pr, price:l.price||'', pid:'ip_'+l.k, qid:'iq_'+l.k, inc:!!l.inc, incAria:'รวมรายการ '+l.doc,
         rowCls:'ilrow'+(l.inc?'':' off'),
         toggle:function(){ setLine({inc:!l.inc}); }, onQty:function(e){ setLine({qty:e.target.value}); }, onPrice:function(e){ setLine({price:e.target.value}); }};
@@ -1406,9 +1406,9 @@ export class Component extends DCLogic {
       memoBtn: s.memoLoaded ? 'เปลี่ยนไฟล์' : 'เลือกไฟล์', poBtn: s.poLoaded ? 'เปลี่ยนไฟล์' : 'เลือกไฟล์',
       dateVal: s.rDate || TODAY,
       dateChips: dateChips.map(function(d){ return {label:d[1], val:thShort(d[2]), cls:'chip'+((s.rDate||TODAY)===d[2]?' on':''), pick:function(){ self.setState({rDate:d[2]}); }}; }),
-      lines: impLinesView,
-      summary: 'รับเข้า '+incLines.length+' รายการ, +'+totQty+' ชิ้น, ลงวันที่ '+thDate(s.rDate||TODAY)
-        + (s.poLoaded ? ', ต้นทุนรวม '+baht(totCost)+(withCost.length < incLines.length ? ' (ไม่รวม '+(incLines.length-withCost.length)+' รายการที่ไม่มีราคาใน PO)' : '') : ' (ไม่มี PO จึงไม่มีต้นทุน)')
+      lines: impLinesView, linesCls:'ilines'+(s.poLoaded ? '' : ' nocost'),
+      summary: 'จะรับเข้า '+incLines.length+' รายการ รวม '+totQty+' ชิ้น ลงวันที่ '+thDate(s.rDate||TODAY)
+        + (s.poLoaded ? ', ต้นทุนรวม '+baht(totCost)+(withCost.length < incLines.length ? ' (ไม่รวม '+(incLines.length-withCost.length)+' รายการที่ไม่มีราคาใน PO)' : '') : ' (ไม่ได้แนบ PO จึงยังไม่มีต้นทุน)')
         + (newCount ? ', สร้างไซส์ใหม่ '+newCount : '') + (needP ? ', ยังไม่ตั้งราคา '+needP+' ไซส์ (ตั้งทีหลังได้)' : ''),
       doneText: s.impDone || ''
     };

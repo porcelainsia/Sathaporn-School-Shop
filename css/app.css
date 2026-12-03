@@ -2196,3 +2196,13 @@ input,select,textarea{font-size:16px}
 .mpanel:is(.cz.u,.cz.s,.mvp) .mhead > .gico.rvico{background:color-mix(in srgb,var(--shop) 14%,#fff);color:color-mix(in srgb,var(--shop) 80%,#000)}
 .cz .cz-list,.cz .cz-mv,.mvp .seg{background:#fff}
 .mvp .mvsum{background:color-mix(in srgb,var(--shop) 10%,#fff)}
+
+/* import review: list must not shrink inside the scrolling body */
+.mbody > :not(.exbody){flex-shrink:0}
+.ilintro{margin:-4px 0 0}
+.callout.ilsum{border-style:solid}
+.ilstock{margin-top:2px}
+.ilask{margin-left:10px;color:#9a5b00}
+.ilines.nocost .ilhead,.ilines.nocost .ilrow{grid-template-columns:32px minmax(0,1fr) 84px 120px}
+.ilines.nocost .ilhead > span:nth-child(4),.ilines.nocost .ilrow > div:nth-child(4){display:none}
+@media (max-width:760px){.ilines.nocost .ilrow{grid-template-columns:28px minmax(0,1fr) 80px}}

@@ -1163,12 +1163,13 @@
             <div class="chips"><sc-for list="{{imp2.dateChips}}" as="d" hint-placeholder-count="3"><button class="{{d.cls}}" onClick="{{d.pick}}">{{d.label}}<span class="cval">{{d.val}}</span></button></sc-for></div>
           </div>
         </div>
-        <div class="ilines">
-          <div class="ilhead"><span></span><span>ในเอกสาร → สินค้าในระบบ</span><span class="num">จำนวน</span><span class="num">ต้นทุน</span><span>สถานะ</span></div>
+        <div class="ilintro small muted">ตรวจว่าแต่ละรายการในเอกสารตรงกับสินค้าในระบบ และจำนวนที่รับถูกต้อง ถ้าไม่ได้รับของรายการไหน ให้เอาเครื่องหมายถูกออก</div>
+        <div class="{{imp2.linesCls}}">
+          <div class="ilhead"><span></span><span>รายการในเอกสาร</span><span class="num">รับเข้า</span><span class="num">ต้นทุน</span><span>สถานะ</span></div>
           <sc-for list="{{imp2.lines}}" as="l" hint-placeholder-count="5">
             <div class="{{l.rowCls}}">
               <label class="ilchk"><input type="checkbox" checked="{{l.inc}}" onChange="{{l.toggle}}" aria-label="{{l.incAria}}"></label>
-              <div style="min-width: 0"><div class="small muted ildoc">{{l.doc}}</div><div class="ilmatch">{{l.match}}</div>
+              <div style="min-width: 0"><div class="small muted ildoc">{{l.doc}}</div><div class="ilmatch">{{l.match}}</div><div class="small muted ilstock">{{l.stockTxt}}<sc-if value="{{l.askOn}}" hint-placeholder-val="{{false}}"><span class="ilask">{{l.askTxt}}</span></sc-if></div>
                 <sc-if value="{{l.needPrice}}" hint-placeholder-val="{{false}}"><div class="ilprice"><label for="{{l.pid}}" class="small">ราคาขาย</label><input id="{{l.pid}}" class="inp mono" type="number" min="0" placeholder="ใส่ทีหลังได้" value="{{l.price}}" onChange="{{l.onPrice}}"></div></sc-if>
               </div>
               <div class="num"><label class="sr" for="{{l.qid}}">จำนวน</label><input id="{{l.qid}}" class="inp mono ilqty" type="number" min="0" value="{{l.qty}}" onChange="{{l.onQty}}"></div>
@@ -1177,7 +1178,7 @@
             </div>
           </sc-for>
         </div>
-        <div class="callout info"><div>{{imp2.summary}}</div></div>
+        <div class="callout info ilsum"><div>{{imp2.summary}}</div></div>
         <div class="mfoot"><button class="btn ghost sm" onClick="{{backUpload}}">ย้อนกลับ</button><button class="btn sm" onClick="{{confirmReceive}}">{{imp2.confirmLabel}}</button></div>
       </sc-if>
 
