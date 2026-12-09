@@ -1981,7 +1981,7 @@ body{font-variant-numeric:tabular-nums}
 .nx-ask .past{font-size:12px;color:#9A6A2A}
 .nx-hh{display:flex;flex-direction:column;gap:2px}.nx-hh b{font:600 14px/22px 'Kanit',sans-serif}.nx-hh small{font-size:12px;color:var(--muted)}
 /* phone: the size/shelf sheets swipe down like popups; the page behind does not scroll */
-html:has(.uwrap.open){overflow:hidden}
+/* (phone only: on computers a category opened beside the list must not stop the page scrolling) */
 .uwrap.open .upane{overscroll-behavior:contain;border-radius:16px 16px 0 0;touch-action:pan-y}
 
 /* phone: anything that comes up from the bottom (or the side menu) holds the page still behind it */
