@@ -2250,3 +2250,16 @@ input,select,textarea{font-size:16px}
 @media (min-width:761px){.dock .dockrows{overscroll-behavior:auto}}
 /* the basket bar sits over the bottom of the shop page: leave room so the last items can scroll clear of it (and the page always scrolls) */
 @media (min-width:761px){.sell{padding-bottom:calc(var(--dockh,140px) + 24px)}}
+
+/* waiting list <-> item window */
+.wsrowb{width:100%;border:0;background:transparent;padding:4px 6px;margin:0 -6px;border-radius:8px;text-align:left;cursor:pointer;font:inherit;color:inherit;box-sizing:content-box}
+.wsrowb:hover{background:var(--a-soft)}
+.wgheadb{width:100%;border:0;background:transparent;padding:0;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.wgheadb:hover strong,.wtitleb:hover strong{text-decoration:underline;text-underline-offset:3px}
+.wgo{margin-left:4px;color:var(--muted);font-size:18px;line-height:1}
+.wtitleb{border:0;background:transparent;padding:0;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.nx-askb{cursor:pointer;transition:box-shadow .15s}
+.nx-askb:hover{box-shadow:0 0 0 2px var(--shop,var(--a))}
+.nx-askb::after{content:'ดูในรายชื่อรอของ ›';font-size:13px;color:#8A5A12;font-weight:600;align-self:flex-end;margin-top:-4px}
+.whi{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--shop,var(--a)),0 10px 24px rgba(30,34,40,.18);position:relative;z-index:2;animation:jhp 1.2s ease-out 2}
+.wgcard.whi.u,.wrow.whi.u{--shop:var(--u)}.wgcard.whi.s,.wrow.whi.s{--shop:var(--s)}

@@ -171,6 +171,11 @@ export class Component extends DCLogic {
   }
   // In the real app js/readers.js adds window.__shopRead, which opens the file and reads it.
   // The prototype has no reader, so it uses the sample documents.
+  // waiting list <-> item window: jump either way; the waiting list highlights that item like the size jump does
+  openItemFromWait(pid){ this.setState({waitOpen:false, waitHi:null, editId:pid}); }
+  openWaitFor(pid){ var self = this; this.setState({editId:null, waitOpen:true, waitHi:pid});
+    setTimeout(function(){ var e = document.querySelector('.whi'); if (e) e.scrollIntoView({behavior:'smooth', block:'center'}); }, 120);
+    clearTimeout(this._wht); this._wht = setTimeout(function(){ self.setState({waitHi:null}); }, 6000); }
   readDoc(kind, sample){
     var self = this, rd = typeof window !== 'undefined' && window.__shopRead;
     if (!rd){ this.pickDoc(kind, sample); return; }
@@ -632,9 +637,9 @@ export class Component extends DCLogic {
     var waitRow = function(d){ var w = whoOf(d), stale = dmdOpen(d) && (d.confirmed || d.date) < staleCut;
       return Object.assign(pInfo(d.pid), {who:w.who, cls:w.cls || (d.code ? 'รหัส '+d.code : 'ไม่มีรหัส'), item:itemLabel(d.pid), whoLine: w.who+(w.cls ? '\u2003'+w.cls : (d.code ? ', รหัส '+d.code : '')), asked: 'ขอ '+thShort(d.date), subTxt: d.got ? 'ได้ '+(PMAP[d.got].size ? '#'+PMAP[d.got].size : PMAP[d.got].name)+' ไปก่อน' : '', hasExtra: !!(d.got || isHeld(d) || asksOf(d).length > 1),
         gotTag: d.got ? 'ได้ '+(PMAP[d.got].size ? '#'+PMAP[d.got].size : PMAP[d.got].name)+' ไปก่อน' : 'ยังไม่ได้ซื้อของ',
-        gotCls: d.got ? 'dtag' : 'dtag amber', date: 'ขอเมื่อ '+thD2(d.date), askN: asksOf(d).length, multi: asksOf(d).length > 1, askLabel: 'ถาม '+asksOf(d).length+' ครั้ง', askCls: 'dtag askb'+(asksOf(d).length >= 3 ? ' hot' : ''), openAsks: function(){ self.setState({askHist:d.id}); }, canStu: isOwner && !!(d.code && s.names[d.code]), noStu: !(isOwner && d.code && s.names[d.code]), openStu: function(){ if (d.code && s.names[d.code]) self.setState({stuPop:d.code}); },
+        gotCls: d.got ? 'dtag' : 'dtag amber', date: 'ขอเมื่อ '+thD2(d.date), askN: asksOf(d).length, multi: asksOf(d).length > 1, askLabel: 'ถาม '+asksOf(d).length+' ครั้ง', askCls: 'dtag askb'+(asksOf(d).length >= 3 ? ' hot' : ''), openAsks: function(){ self.setState({askHist:d.id}); }, openItem: function(){ self.openItemFromWait(d.pid); }, hiCls: s.waitHi === d.pid ? ' whi' : '', canStu: isOwner && !!(d.code && s.names[d.code]), noStu: !(isOwner && d.code && s.names[d.code]), openStu: function(){ if (d.code && s.names[d.code]) self.setState({stuPop:d.code}); },
         resvText: isHeld(d) ? 'จองของไว้แล้ว' : '', hasResv: isHeld(d),
-        stale: stale && isOwner, cardCls:'wrow cnr '+PMAP[d.pid].shop+(stale ? ' stale' : ''), canAct: isOwner,
+        stale: stale && isOwner, cardCls:'wrow cnr '+PMAP[d.pid].shop+(stale ? ' stale' : '')+(s.waitHi === d.pid ? ' whi' : ''), canAct: isOwner,
         done: function(){ setD(d.id, {notified:TODAY}, 'แจ้ง '+w.who+' แล้ว (จองของไว้จนกว่าจะมารับของ)'); },
         collect: function(){ var p0 = PMAP[d.pid], key = p0.shop === 'u' ? 'cartU' : 'cartS', c = {}; c[d.pid] = 1; var ok = Object.assign({}, self.state.resvOk); ok[d.pid] = true;
           var u = {page: p0.shop === 'u' ? 'sellU' : 'sellS', sSel: p0.grp || null, dockOpen:true, waitOpen:false, stuPop:null, resvOk:ok, codeInput: d.code || '', q:'', searchOpen:false}; u[key] = c; self.setState(u); if (window.scrollTo) window.scrollTo(0,0);
@@ -1347,6 +1352,7 @@ export class Component extends DCLogic {
       var ep = PMAP[s.editId];
       var eh = s.receipts.filter(function(r){ return r.pid===ep.id; });
       var ec = eh.filter(function(r){ return r.cost; })[0];
+      var edWho = (s.demand||[]).some(function(d){ return d.pid===ep.id && live(d) && withWho(d); });
       var edPast = (s.demand||[]).filter(function(d){ return d.pid===ep.id && !dmdOpen(d); }).length, edm = DMD[ep.id], edl = (s.demand||[]).filter(function(d){ return d.pid===ep.id && dmdOpen(d); }).sort(function(a,b){ return (b.date+b.time).localeCompare(a.date+a.time); });
       var esg = sugg(ep.id);
       var esince = LASTRC[ep.id] ? 'ตั้งแต่รับเข้าครั้งล่าสุด '+esg.since : '';
@@ -1354,7 +1360,7 @@ export class Component extends DCLogic {
         sgCls:'nx-sug'+(esg.q > 0 ? ' go' : ''), sgTitle: esg.q > 0 ? 'ควรสั่ง '+esg.q+' ชิ้น' : 'ยังไม่ต้องสั่ง',
         sgWhy: esg.q > 0 ? 'ขายไป '+esg.sold+' ชิ้น'+(esg.unmet ? ' ถูกถามหา '+esg.unmet+' ครั้ง' : '')+' เหลือ '+esg.have+' ชิ้น' : 'มีอยู่ '+esg.have+' ชิ้น พอสำหรับที่ขาย'+(esg.unmet ? 'และถูกถามหา' : ''),
         sgSince: esince, hasSince: !!esince, sgTipOn: !!s.sgTip, sgTipTxt:'ขายไป '+esg.sold+' + ถามหา '+esg.unmet+' − มีอยู่ '+esg.have+' = '+esg.q+' ชิ้น', sgTipTog:function(){ self.setState({sgTip:!self.state.sgTip}); },
-        askOn: !!edm, askOff: !edm, askN: edm ? edm.n : 0, askSub: edm ? edm.sub : 0, askLost: edm ? edm.lost : 0, askNote: LASTRC[ep.id] ? 'ตั้งแต่รับเข้า '+esg.since : 'ยังไม่เคยรับเข้า',
+        askOn: !!edm, askOff: !edm, askCls: 'nx-ask'+(edWho ? ' nx-askb' : ''), askRole: edWho ? 'button' : 'group', askTab: edWho ? '0' : '-1', askGo: function(){ if (edWho) self.openWaitFor(ep.id); }, askN: edm ? edm.n : 0, askSub: edm ? edm.sub : 0, askLost: edm ? edm.lost : 0, askNote: LASTRC[ep.id] ? 'ตั้งแต่รับเข้า '+esg.since : 'ยังไม่เคยรับเข้า',
         askPast: edPast ? 'ก่อนรับเข้าครั้งล่าสุดเคยถูกถามหาอีก '+edPast+' ครั้ง' : '', hasAskPast: edPast > 0,
         wantText: (edm ? 'ลูกค้าถามหา '+edm.n+' ครั้ง'+sinceLabel(ep.id)+': ได้ไซส์อื่นแทน '+edm.sub+', ไม่ได้ซื้อ '+edm.lost : 'ยังไม่มีคนถามหาตั้งแต่รับเข้าครั้งล่าสุด')+(edPast ? ' (ก่อนรับเข้าครั้งนั้นเคยถามหา '+edPast+' ครั้ง)' : ''),
         pastWant: (s.demand||[]).filter(function(d){ return d.pid===ep.id && !dmdOpen(d); }).length,
@@ -1857,13 +1863,13 @@ export class Component extends DCLogic {
           order.sort(function(a,b){ return ((PMAP[a.pid].shop === 's') - (PMAP[b.pid].shop === 's')) || b.n - a.n || itemLabel(a.pid).localeCompare(itemLabel(b.pid),'th'); });
           rows.push({isHead:true, isRow:false, isEmpty:false, head:gp[1], headN:String(gp[0].length), dot:'wdot '+gp[2], cls:'wshead'+(gi ? ' sep' : '')});
           if (!order.length) rows.push({isHead:false, isRow:false, isEmpty:true, cls:'wsempty'});
-          order.forEach(function(o){ var u = PMAP[o.pid].shop === 'u'; rows.push({isHead:false, isRow:true, isEmpty:false, label:itemLabel(o.pid), pcs:o.n+' ชิ้น', ppl:Object.keys(o.who).length+' คน', icoCls:'wsico '+(u ? 'u' : 's'), isU:u, isS:!u, cls:'wsrow'}); });
+          order.forEach(function(o){ var u = PMAP[o.pid].shop === 'u'; rows.push({isHead:false, isRow:true, isEmpty:false, label:itemLabel(o.pid), pcs:o.n+' ชิ้น', ppl:Object.keys(o.who).length+' คน', icoCls:'wsico '+(u ? 'u' : 's'), isU:u, isS:!u, cls:'wsrow wsrowb', open:function(){ self.openItemFromWait(o.pid); }}); });
         });
         return {sumTotal: 'รวม '+all.length+' ชิ้น จากนักเรียน '+Object.keys(stu).length+' คน', sumRows: rows, hasSum: true};
       })(),
       wait: {open: !!s.waitOpen,
         readyGroups: byClass(fReady), held: fHeld.map(waitRow), waiting: fWaiting.map(waitRow),
-        waitingGroups: (function(){ var g = [], m = {}; fWaiting.forEach(function(d){ if (!m[d.pid]){ m[d.pid] = Object.assign(pInfo(d.pid), {item:itemLabel(d.pid), rows:[], cls:'wgcard cnr '+PMAP[d.pid].shop}); g.push(m[d.pid]); } m[d.pid].rows.push(waitRow(d)); });
+        waitingGroups: (function(){ var g = [], m = {}; fWaiting.forEach(function(d){ if (!m[d.pid]){ m[d.pid] = Object.assign(pInfo(d.pid), {item:itemLabel(d.pid), rows:[], cls:'wgcard cnr '+PMAP[d.pid].shop+(s.waitHi === d.pid ? ' whi' : ''), open:(function(pid){ return function(){ self.openItemFromWait(pid); }; })(d.pid)}); g.push(m[d.pid]); } m[d.pid].rows.push(waitRow(d)); });
           g.forEach(function(x){ x.count = x.rows.length+' คน'; });
           return g.sort(function(a,b){ return (a.cls.slice(-1) === 's') - (b.cls.slice(-1) === 's') || b.rows.length - a.rows.length; }); })(),
         hasReady: fReady.length > 0, noReady: fReady.length === 0, hasHeld: fHeld.length > 0, hasWaiting: fWaiting.length > 0, noHeld: fHeld.length === 0, noWaiting: fWaiting.length === 0,
