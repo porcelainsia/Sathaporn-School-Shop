@@ -2263,3 +2263,28 @@ input,select,textarea{font-size:16px}
 .nx-askb::after{content:'ดูในรายชื่อรอของ ›';font-size:13px;color:#8A5A12;font-weight:600;align-self:flex-end;margin-top:-4px}
 .whi{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--shop,var(--a)),0 10px 24px rgba(30,34,40,.18);position:relative;z-index:2;animation:jhp 1.2s ease-out 2}
 .wgcard.whi.u,.wrow.whi.u{--shop:var(--u)}.wgcard.whi.s,.wrow.whi.s{--shop:var(--s)}
+
+/* merge: left goes away, right stays */
+.mgpair{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);gap:8px;align-items:stretch}
+.mgslot{position:relative;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;min-height:84px;box-sizing:border-box}
+.mgslot b{padding-right:22px}
+.mgopts .mgopt{grid-template-columns:minmax(0,1fr) auto}
+.mgslot b{font-size:15px;line-height:22px}
+.mgslot.full{background:#fff;border:1px solid var(--a-line)}
+.mgslot.full.keep{border-color:var(--shop,var(--a));box-shadow:inset 0 0 0 1px var(--shop,var(--a))}
+.mgslot.empty{border:1.5px dashed var(--a-line);background:transparent;color:var(--muted)}
+.mgslot.empty b{color:var(--muted);font-weight:600}
+.mgslot.empty.next{border-color:var(--shop,var(--a));background:color-mix(in srgb,var(--shop,var(--a)) 5%,#fff)}
+.mgx{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:var(--muted);font-size:18px;cursor:pointer}
+.mgx:hover{background:var(--a-soft);color:var(--ink)}
+.mgmid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.mgarrow{font-size:22px;color:var(--shop,var(--a));line-height:1}
+.mgswap{width:36px;height:32px;border-radius:10px;border:1px solid var(--a-line);background:#fff;cursor:pointer;font-size:16px;color:var(--ink)}
+.mgswap:hover{border-color:var(--shop,var(--a))}.mgswap.dis{opacity:.35;pointer-events:none}
+.mgdupes{display:flex;flex-wrap:wrap;gap:8px}
+.mgdupe{border:1px solid #F0D7A8;background:#FFFBF3;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
+.mgdupe:hover{border-color:#C98A1E}
+.mgq{width:100%;margin-bottom:8px}
+.mghint{margin:-2px 0 8px}
+.mgopt.far{opacity:.45}.mgopt.far:hover{opacity:1}
+@media (max-width:760px){.mgpair{grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr)}.mgslot{padding:10px}}

@@ -1124,24 +1124,52 @@ export class Component extends DCLogic {
     };
     // ---------- sale detail ----------
     var mg = {open:false, opts:[]};
-    if (s.mgFrom && PMAP[s.mgFrom]){
-      var mf = PMAP[s.mgFrom], mt = s.mgTo && PMAP[s.mgTo];
-      var mCand = PRODUCTS.filter(function(p){ return p.id !== mf.id && p.shop === mf.shop && (mf.shop === 's' ? (mf.grp ? p.grp === mf.grp : p.cat === mf.cat) : p.part === mf.part); });
-      var mfSt = s.stock[mf.id]||0, mtSt = mt ? (s.stock[mt.id]||0) : 0, mfP = s.prices[mf.id]||0, mtP = mt ? (s.prices[mt.id]||0) : 0;
-      var mSales = s0.sales.filter(function(x){ return x.items.some(function(i){ return i.pid === mf.id; }); }).length;
-      mg = {open:true, panelCls:'mpanel mmid cnr '+mf.shop, shopName: mf.shop === 'u' ? 'ร้านเครื่องแบบ' : 'ร้านเครื่องเขียน', from:itemLabel(mf.id), fromSub:'คงเหลือ '+mfSt+' ชิ้น\u2003'+(mfP ? baht(mfP) : 'ยังไม่ตั้งราคา'),
-        opts: mCand.map(function(p){ return {cls:'mgopt'+(s.mgTo === p.id ? ' on' : ''), label:itemLabel(p.id), sub:'คงเหลือ '+(s.stock[p.id]||0)+' ชิ้น', price: s.prices[p.id] ? baht(s.prices[p.id]) : 'ยังไม่ตั้งราคา', pick:function(){ self.setState({mgTo:p.id}); }}; }),
-        none: !mCand.length, has: !!mt, pickHint: !mt && mCand.length > 0,
-        mvTitle:'ย้ายสต็อก '+mfSt+' ชิ้น', mvSub: mt ? itemLabel(mt.id)+' คงเหลือ '+mtSt+' → '+(mtSt+mfSt)+' ชิ้น' : '',
-        hTitle:'ประวัติการขาย '+mSales+' รายการยังอยู่ครบ', hSub: mt ? 'แสดงชื่อเดิม พร้อมหมายเหตุว่ารวมเข้ากับ '+itemLabel(mt.id)+' แล้ว ยอดขายนับรวมกัน' : '',
-        rTitle:'ซ่อน '+itemLabel(mf.id), rSub:'ไม่แสดงในหน้าขาย สต็อก และการค้นหาอีก',
-        priceWarn: !!(mt && mtP && mfP && mtP !== mfP), priceText: mt ? 'ราคาไม่เท่ากัน ต่อไปจะขายในราคาของ '+itemLabel(mt.id)+' '+baht(mtP)+' (เดิม '+baht(mfP)+')' : '',
-        btnCls:'btn'+(mt ? '' : ' dis'),
-        close:function(){ self.setState({mgFrom:null, mgTo:null}); },
-        go:function(){ var st = self.state, from = st.mgFrom, to = st.mgTo; if (!to){ self.flash('เลือกสินค้าที่จะเก็บไว้ก่อน'); return; }
+    if (s.mgOpen){
+      // two slots: the item that goes away (left) and the one that stays (right). The list below fills the empty slot.
+      var mf = s.mgFrom && PMAP[s.mgFrom], mt = s.mgTo && PMAP[s.mgTo], mShop = (mf || mt) ? (mf || mt).shop : (s.mgShop || 'u');
+      var sameGrp = function(a, b){ return a.shop === b.shop && (a.shop === 's' ? (a.grp ? a.grp === b.grp : a.cat === b.cat) : a.part === b.part); };
+      var ref = mf || mt, mq = (s.mgQ||'').trim().toLowerCase();
+      var mList = PRODUCTS.filter(function(p){ return p.shop === mShop && !p.hidden && (!mf || p.id !== mf.id) && (!mt || p.id !== mt.id) && (!mq || itemLabel(p.id).toLowerCase().indexOf(mq) >= 0); });
+      if (ref) mList.sort(function(a,b){ return (sameGrp(b, ref) - sameGrp(a, ref)); });
+      var mSlot = !mf ? 'from' : (!mt ? 'to' : null);
+      var mfSt = mf ? (s.stock[mf.id]||0) : 0, mtSt = mt ? (s.stock[mt.id]||0) : 0, mfP = mf ? (s.prices[mf.id]||0) : 0, mtP = mt ? (s.prices[mt.id]||0) : 0;
+      var mSales = mf ? s0.sales.filter(function(x){ return x.items.some(function(i){ return i.pid === mf.id; }); }).length : 0;
+      // likely duplicates: same shop and part, names that are the same or nearly the same once spaces and marks are ignored
+      var skl = function(t){ return String(t).replace(/[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e\s().]/g, ''); };
+      var near = function(a, b){ if (a === b) return true; if (Math.abs(a.length - b.length) > 2) return false; var p = [], c; for (var x = 0; x <= b.length; x++) p[x] = x;
+        for (var y = 1; y <= a.length; y++){ c = [y]; for (x = 1; x <= b.length; x++) c[x] = Math.min(p[x] + 1, c[x-1] + 1, p[x-1] + (a[y-1] === b[x-1] ? 0 : 1)); p = c; } return p[b.length] <= 1; };
+      var dupes = [];
+      if (!mf && !mt){
+        var pool = PRODUCTS.filter(function(p){ return p.shop === mShop && !p.hidden; });
+        for (var a = 0; a < pool.length && dupes.length < 6; a++) for (var b = a + 1; b < pool.length && dupes.length < 6; b++){
+          var A = pool[a], B = pool[b]; if (!sameGrp(A, B) || (A.size || '') !== (B.size || '')) continue;
+          var tok = function(t){ return (String(t).match(/[0-9a-zA-Z]+/g) || []).join(' ').toUpperCase(); };
+          if (tok(A.name) === tok(B.name) && near(skl(A.name), skl(B.name))){ var keepB = (s.stock[B.id]||0) >= (s.stock[A.id]||0), fr = keepB ? A : B, to = keepB ? B : A;
+            dupes.push({label: itemLabel(fr.id)+'  →  '+itemLabel(to.id), pick:(function(f, t){ return function(){ self.setState({mgFrom:f, mgTo:t, mgQ:''}); }; })(fr.id, to.id)}); }
+        }
+      }
+      var card = function(p, st, pr, side){ return p ? {on:true, off:false, label:itemLabel(p.id), sub:'คงเหลือ '+st+' ชิ้น\u2003'+(pr ? baht(pr) : 'ยังไม่ตั้งราคา'), clear:function(){ var u = {}; u[side === 'from' ? 'mgFrom' : 'mgTo'] = null; self.setState(u); }, cls:'mgslot full'+(side === 'to' ? ' keep' : '')}
+        : {on:false, off:true, label: side === 'from' ? 'รายการที่จะเลิกใช้' : 'รายการที่จะเก็บไว้', sub:'แตะเลือกจากรายการด้านล่าง', clear:function(){}, cls:'mgslot empty'+(mSlot === side ? ' next' : '')}; };
+      mg = {open:true, panelCls:'mpanel mmid mfix cnr '+mShop, shopName: mShop === 'u' ? 'ร้านเครื่องแบบ' : 'ร้านเครื่องเขียน',
+        A: card(mf, mfSt, mfP, 'from'), B: card(mt, mtSt, mtP, 'to'), canSwap: !!(mf && mt), swapCls:'mgswap'+(mf && mt ? '' : ' dis'),
+        swap:function(){ if (mf && mt) self.setState({mgFrom:mt.id, mgTo:mf.id}); },
+        listTitle: mSlot === 'from' ? 'เลือกรายการที่จะเลิกใช้' : (mSlot === 'to' ? 'เลือกรายการที่จะเก็บไว้' : 'เปลี่ยนรายการ: แตะช่องด้านบนเพื่อล้างก่อน'),
+        showList: !!mSlot, q: s.mgQ||'', onQ:function(e){ self.setState({mgQ:e.target.value}); },
+        hasDupes: dupes.length > 0, dupes: dupes,
+        hint: ref ? 'สีเข้ม = หมวดเดียวกับ '+itemLabel(ref.id) : '',
+        opts: mList.slice(0, 80).map(function(p){ var sg = !ref || sameGrp(p, ref); return {cls:'mgopt'+(sg ? '' : ' far'), label:itemLabel(p.id), sub:'คงเหลือ '+(s.stock[p.id]||0)+' ชิ้น', price: s.prices[p.id] ? baht(s.prices[p.id]) : 'ยังไม่ตั้งราคา',
+          pick:function(){ var u = {mgQ:''}; u[mSlot === 'from' ? 'mgFrom' : 'mgTo'] = p.id; self.setState(u); }}; }),
+        none: !mList.length, has: !!(mf && mt), pickHint: false,
+        mvTitle: mf ? 'ย้ายสต็อก '+mfSt+' ชิ้น' : '', mvSub: mf && mt ? itemLabel(mt.id)+' คงเหลือ '+mtSt+' → '+(mtSt+mfSt)+' ชิ้น' : '',
+        hTitle:'ประวัติการขาย '+mSales+' รายการยังอยู่ครบ', hSub: mf && mt ? 'แสดงชื่อเดิม พร้อมหมายเหตุว่ารวมเข้ากับ '+itemLabel(mt.id)+' แล้ว ยอดขายนับรวมกัน' : '',
+        rTitle: mf ? 'ซ่อน '+itemLabel(mf.id) : '', rSub:'ไม่แสดงในหน้าขาย สต็อก และการค้นหาอีก',
+        priceWarn: !!(mt && mf && mtP && mfP && mtP !== mfP), priceText: mt && mf ? 'ราคาไม่เท่ากัน ต่อไปจะขายในราคาของ '+itemLabel(mt.id)+' '+baht(mtP)+' (เดิม '+baht(mfP)+')' : '',
+        btnCls:'btn'+(mf && mt ? '' : ' dis'),
+        close:function(){ self.setState({mgOpen:false, mgFrom:null, mgTo:null, mgQ:''}); },
+        go:function(){ var st = self.state, from = st.mgFrom, to = st.mgTo; if (!from || !to){ self.flash('เลือกทั้งสองรายการก่อน'); return; }
           var q = st.stock[from]||0, sk = Object.assign({}, st.stock); sk[to] = (sk[to]||0) + q; sk[from] = 0; PMAP[from].mergedInto = to;
           var rec = {from:from, to:to, qty:q, date:TODAY, at:nowHM()};
-          self.setState({stock:sk, merges:[rec].concat(st.merges||[]), mgFrom:null, mgTo:null, editId:null});
+          self.setState({stock:sk, merges:[rec].concat(st.merges||[]), mgOpen:false, mgFrom:null, mgTo:null, mgQ:'', editId:null});
           self.okFlash('รวมสินค้าแล้ว', '', '', null, itemLabel(from)+' → '+itemLabel(to), '', function(){ var s2 = self.state; delete PMAP[from].mergedInto; var sk2 = Object.assign({}, s2.stock); sk2[to] -= q; sk2[from] = q;
             self.setState({stock:sk2, merges:(s2.merges||[]).filter(function(m){ return m !== rec; })}); self.okFlash('เลิกรวมสินค้าแล้ว', '', '', null, 'คืนสต็อก '+q+' ชิ้นให้ '+itemLabel(from), 'info'); }); }};
     }
@@ -1155,7 +1183,7 @@ export class Component extends DCLogic {
       warn: epBig, warnText:'ราคาใหม่ต่างจากเดิม '+baht(epOld)+' มากกว่าครึ่งหนึ่ง ตรวจจำนวนเลขศูนย์อีกครั้ง',
       qPrev: epQ > 0, qPrevText:'คงเหลือ '+epSt+' → '+(epSt+epQ)+' ชิ้น', qWarn: epQBig, qWarnText:'มากกว่าที่เคยรับเข้าต่อครั้ง ('+(epMax ? epMax+' ชิ้น' : 'ยังไม่มีประวัติ')+') หลายเท่า ตรวจอีกครั้ง',
       recvLabel: epQ > 0 ? (epQAck ? 'ยืนยันรับเข้า '+epQ+' ชิ้น' : 'รับเข้า '+epQ+' ชิ้น') : 'รับเข้า', recvCls:'btn mbig'+(epQ > 0 ? '' : ' dis'),
-      mergeOpen:function(){ self.setState({mgFrom:self.state.editId, mgTo:null, editId:null}); }};
+      mergeOpen:function(){ self.setState({mgOpen:true, mgFrom:self.state.editId, mgTo:null, mgQ:'', editId:null}); }};
     var sale = {open:false, rows:[], eRows:[], tags:[], diff:[], log:[], payTabs:[], back:[]};
     var sx = s.saleId && allSales.filter(function(x){ return x.id === s.saleId; })[0];
     if (sx){
@@ -2087,6 +2115,7 @@ export class Component extends DCLogic {
       onWaitShop: function(e){ self.setState({waitShop:e.target.value}); },
       onWaitQ: function(e){ self.setState({waitQ:e.target.value}); },
       openWait: function(){ self.setState({waitOpen:true}); },
+      openMerge: function(){ self.setState({mgOpen:true, mgFrom:null, mgTo:null, mgQ:'', mgShop: self.state.stockShop || 'u'}); },
       closeWait: function(){ self.setState({waitOpen:false}); },
       copyReady: function(){ self.setState({wxOpen:true, wxScope:'ready', wxSort:'cls', wxFmt:'text'}); },
       doneAll: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } var ids = {}; readyList.forEach(function(d){ ids[d.id] = 1; }); self.setState({demand: self.state.demand.map(function(x){ return ids[x.id] ? Object.assign({}, x, {notified:TODAY}) : x; })}); self.flash('แจ้งนักเรียนครบแล้ว (จองของไว้จนกว่าจะมารับของ)'); },
