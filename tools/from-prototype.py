@@ -77,6 +77,14 @@ html = f'''<!doctype html>
 </body>
 </html>
 '''
+# Cache busting: GitHub Pages lets browsers keep files for 10 minutes. Every build gets a new
+# version stamp on the stylesheets and, through an import map, on every module.
+import time as _t, json as _j
+_v = str(int(_t.time()))
+_mods = sorted(['js/' + f.name for f in (root / 'js').glob('*.js')] + ['vendor/' + f.name for f in (root / 'vendor').glob('*.js')])
+_imap = '<script type="importmap">' + _j.dumps({'imports': {'./' + m: './' + m + '?v=' + _v for m in _mods}}) + '</script>'
+html = html.replace('href="css/app.css"', 'href="css/app.css?v=' + _v + '"').replace('href="css/live.css"', 'href="css/live.css?v=' + _v + '"')
+html = html.replace('<script type="module" src="js/main.js"></script>', _imap + '\n<script type="module" src="js/main.js?v=' + _v + '"></script>')
 (root / 'index.html').write_text(html, encoding='utf-8')
 print('ok', len(styles), 'style blocks,', len(body), 'chars of markup,', len(logic), 'chars of logic')
 
