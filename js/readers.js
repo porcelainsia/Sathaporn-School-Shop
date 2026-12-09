@@ -396,16 +396,16 @@ const ACCEPT = {
 
 // Files the school keeps that are the wrong ones to read, told apart by their names:
 //   "... signed 12-11-2569.pdf"  the signed scan: often only the signature page, so the item table is missing
-//   สถพ สซ 69/…  a PO          สถพ ซ 69/…  a purchase memo          สถพ บ / ท  other memos (payments, reports)
+//   สถพ สซ 69/…  a PO          สถพ ซ 69/…  a purchase memo          สถพ บ  payment memos (allowed)   สถพ ท  reports
 export function checkName(kind, name){
   const n = norm(name).toLowerCase();
   if (kind === 'roster') return '';
   if (/\bsigned\b|ลงนาม|ลายเซ็น|scan/.test(n))
     return 'ไฟล์นี้เป็นฉบับสแกนที่ลงนามแล้ว ซึ่งมักมีแค่หน้าลายเซ็น ไม่มีตารางรายการ ใช้ไฟล์ต้นฉบับ (Word หรือ PDF ที่ไม่มีคำว่า signed) แทน';
-  const isPo = /สถพ\s*สซ/.test(n), isMemo = /สถพ\s*ซ(?!\S*ซ)\s/.test(n) && !isPo, isOther = /สถพ\s*[บท]\s/.test(n);
+  const isPo = /สถพ\s*สซ/.test(n), isMemo = /สถพ\s*ซ(?!\S*ซ)\s/.test(n) && !isPo, isOther = /สถพ\s*ท\s/.test(n);   // บ memos (payments) are allowed for now
   if (kind === 'memo' && isPo) return 'ไฟล์นี้เป็นใบสั่งซื้อ (สถพ สซ) ใส่ในช่อง "ใบสั่งซื้อ" แทน';
   if (kind === 'po' && isMemo) return 'ไฟล์นี้เป็นบันทึกข้อความ (สถพ ซ) ใส่ในช่อง "บันทึกข้อความ" แทน';
-  if (isOther) return 'ไฟล์นี้เป็นบันทึกข้อความเรื่องอื่น (สถพ บ/ท) ไม่ใช่บันทึกขอซื้อ ใช้บันทึก สถพ ซ หรือใบสั่งซื้อ สถพ สซ';
+  if (isOther) return 'ไฟล์นี้เป็นบันทึกรายงาน (สถพ ท) ไม่ใช่บันทึกขอซื้อ ใช้บันทึก สถพ ซ/บ หรือใบสั่งซื้อ สถพ สซ';
   return '';
 }
 
