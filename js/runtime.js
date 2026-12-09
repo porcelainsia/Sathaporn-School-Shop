@@ -14,7 +14,7 @@ const ONLY = /^\{\{\s*([^}]+?)\s*\}\}$/;
 const ATTR = {
   onclick: 'onClick', onchange: 'onChange', onfocus: 'onFocus', onpointerdown: 'onPointerDown',
   ondoubleclick: 'onDblClick', ondblclick: 'onDblClick', tabindex: 'tabIndex', autocomplete: 'autoComplete',
-  inputmode: 'inputMode', readonly: 'readOnly', maxlength: 'maxLength', for: 'for'
+  inputmode: 'inputMode', readonly: 'readOnly', maxlength: 'maxLength', for: 'for', oncontextmenu: 'onContextMenu'
 };
 const SKIP_ATTR = /^hint-placeholder-/;
 const TEXT_INPUT = /^(text|number|search|tel|email|url|password|date|time|)$/;

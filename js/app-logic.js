@@ -264,7 +264,7 @@ export class Component extends DCLogic {
     document.addEventListener('touchstart', this._onTS, {passive:true});
     document.addEventListener('touchmove', this._onTM, {passive:false});
     document.addEventListener('touchend', this._onTE); document.addEventListener('touchcancel', this._onTE);
-    this._onKey = function(e){ if (e.key !== 'Escape') return; var ss = document.querySelectorAll('.mback .mscrim, .fscrim'); if (ss.length) ss[ss.length - 1].click(); };
+    this._onKey = function(e){ if (e.key !== 'Escape') return; if (self.state.mgPick){ self.setState({mgPick:null}); return; } var ss = document.querySelectorAll('.mback .mscrim, .fscrim'); if (ss.length) ss[ss.length - 1].click(); };
     document.addEventListener('keydown', this._onKey);
     // swipe right to open / left to close the side menu (phone)
     var sw = null;
@@ -415,7 +415,7 @@ export class Component extends DCLogic {
           var st0 = s.stock[p.id]||0, pr = s.prices[p.id], low = isLow(p.id);
           return {size: p.size, stock: st0 > 0 ? 'เหลือ '+st0 : 'หมด', price: pr ? baht(pr) : 'ไม่มีราคา',
             cls: 'sztile t-'+p.tone+(exact ? ' exact' : ' near')+(st0 > 0 ? '' : ' out')+(low ? ' low' : '')+(pr ? '' : ' noprice'),
-            add: function(){ self.quickAdd(p.id); }};
+            add: function(){ self.quickAdd(p.id); }, rm: rmOne(p.id)};
         };
         var blank = {size:'', stock:'', price:'', cls:'sztile blank', add:function(){}};
         var hst = s.stock[hit.id]||0;
@@ -739,6 +739,8 @@ export class Component extends DCLogic {
     var cart = s[cartKey];
     var cartIds = Object.keys(cart).filter(function(id){ return cart[id] > 0; });
     var total = cartIds.reduce(function(a,id){ return a+cart[id]*s.prices[id]; },0);
+    // right click (or long-press menu) on an item card takes one back out of the cart
+    var rmOne = function(pid){ return function(e){ if (window.matchMedia && !window.matchMedia('(hover: hover)').matches) return; if (e && e.preventDefault) e.preventDefault(); if ((self.state[cartKey]||{})[pid] > 0){ setCart(pid, -1); } }; };
     var setCart = function(id, delta){
       var c = Object.assign({}, self.state[cartKey]);
       var next = (c[id]||0) + delta;
@@ -825,7 +827,7 @@ export class Component extends DCLogic {
           stockCls:'tstock'+(out?' out':(isLow(p.id)?' low':'')), cls:'st t-'+p.tone+(dis?' dis':'')+(out?' sold':'')+(prevSet[p.id]?' prev':'')+(qty?' inq':'')+(s.jumpHi===p.id?' jhi':''), jhi: s.jumpHi===p.id, prev: !!prevSet[p.id], disabledStr: dis?'true':'false',
           aria: itemLabel(p.id)+' '+(price?baht(price):'ยังไม่ตั้งราคา')+' '+(out?'หมด':'เหลือ '+st),
           qty:qty, hasQty:qty>0, resv: resvFor(p.id, code), hasResv: resvFor(p.id, code) > 0,
-          add:function(){ if (out){ self.setState({wantPop:p.id, wantFor:null, wantCode:self.state.codeInput||'', wantName:''}); return; } if (dis){ self.flash('ยังไม่ตั้งราคา ตั้งได้ที่หน้าสต็อก'); return; } setCart(p.id, 1); }};
+          add:function(){ if (out){ self.setState({wantPop:p.id, wantFor:null, wantCode:self.state.codeInput||'', wantName:''}); return; } if (dis){ self.flash('ยังไม่ตั้งราคา ตั้งได้ที่หน้าสต็อก'); return; } setCart(p.id, 1); }, rm: rmOne(p.id)};
       };
       var byName = {}, order = [];
       PRODUCTS.forEach(function(p){ if (p.shop !== 'u') return; if (!byName[p.name]){ byName[p.name] = {name:p.name, p:p, prods:[]}; order.push(p.name); } byName[p.name].prods.push(p); });
@@ -867,7 +869,7 @@ export class Component extends DCLogic {
           stockCls:'tstock'+(out?' out':(isLow(p.id)?' low':'')), disabledStr: dis?'true':'false', wrapCls:'sti'+(out?' out':(dis?' dis':''))+(qty?' inq':''), giCls:'gico gi-'+p.cat+(p.sg==='m'?' gm':(p.sg==='f'?' gf':'')), noQty: qty===0,
           inc:function(){ setCart(p.id, 1); }, dec:function(){ setCart(p.id, -1); },
           aria: p.name+' '+(price?baht(price):'ยังไม่ตั้งราคา')+' '+(out?'หมด':'เหลือ '+st), qty:qty, hasQty:qty>0,
-          add:function(){ if (out){ self.setState({wantPop:p.id, wantFor:null, wantCode:'', wantName:''}); return; } if (dis){ self.flash('ยังไม่ตั้งราคา ตั้งได้ที่หน้าสต็อก'); return; } setCart(p.id, 1); }}, sFlags(p.icon, p));
+          add:function(){ if (out){ self.setState({wantPop:p.id, wantFor:null, wantCode:'', wantName:''}); return; } if (dis){ self.flash('ยังไม่ตั้งราคา ตั้งได้ที่หน้าสต็อก'); return; } setCart(p.id, 1); }, rm: rmOne(p.id)}, sFlags(p.icon, p));
       });
       var opt = function(list, cur, key){ return list.map(function(o){ var on = cur===o[0]; return {label:o[1], cls:'sfb'+(on?' on':''), pr: on?'true':'false', mark:o[2]||'', hasMark:!!o[2], markCls:'sfm '+(o[3]||''),
         pick:function(){ var u = {}; u[key] = on ? '' : o[0]; self.setState(u); }}; }); };
@@ -919,7 +921,7 @@ export class Component extends DCLogic {
             stockCls:'tstock'+(out?' out':(isLow(p.id)?' low':'')), cls:'st t-'+p.tone+(dis?' dis':'')+(out?' sold':'')+(prevSet[p.id]?' prev':''), prev: !!prevSet[p.id], disabledStr: dis?'true':'false',
             aria: itemLabel(p.id)+' '+(price?baht(price):'ยังไม่ตั้งราคา')+' '+(out?'หมด':'เหลือ '+st),
             qty:qty, hasQty:qty>0, resv: resvFor(p.id, code), hasResv: resvFor(p.id, code) > 0,
-            add:function(){ if (out){ self.setState({wantPop:p.id, wantFor:null, wantCode:self.state.codeInput||'', wantName:''}); return; } if (dis){ self.flash(out?'สินค้าหมด':'ยังไม่ตั้งราคา ตั้งได้ที่หน้าสต็อก'); return; } setCart(p.id, 1); }};
+            add:function(){ if (out){ self.setState({wantPop:p.id, wantFor:null, wantCode:self.state.codeInput||'', wantName:''}); return; } if (dis){ self.flash(out?'สินค้าหมด':'ยังไม่ตั้งราคา ตั้งได้ที่หน้าสต็อก'); return; } setCart(p.id, 1); }, rm: rmOne(p.id)};
         };
         return [['top','เสื้อ','shirt'],['bottom','ท่อนล่าง','pants'],['set','ชุดเต็มตัว','set']].map(function(c){
           var groups = [], byName = {};
@@ -936,7 +938,7 @@ export class Component extends DCLogic {
           return Object.assign({name:p.name, price: price?baht(price):'ไม่มีราคา', stockLabel: out?'หมด':'เหลือ '+st,
             stockCls:'tstock'+(out?' out':(isLow(p.id)?' low':'')), cls:'st t-'+p.cat+(dis?' dis':'')+(out?' sold':''), disabledStr: dis?'true':'false', wrapCls:'sti'+(out?' out':(dis?' dis':''))+(qty?' inq':''), giCls:'gico gi-'+p.cat, noQty: qty===0, inc:function(){ setCart(p.id, 1); }, dec:function(){ setCart(p.id, -1); },
             aria: p.name+' '+(price?baht(price):'ยังไม่ตั้งราคา')+' '+(out?'หมด':'เหลือ '+st), qty:qty, hasQty:qty>0,
-            add:function(){ if (out){ self.setState({wantPop:p.id, wantFor:null, wantCode:self.state.codeInput||'', wantName:''}); return; } if (dis){ self.flash(out?'สินค้าหมด':'ยังไม่ตั้งราคา ตั้งได้ที่หน้าสต็อก'); return; } setCart(p.id, 1); }}, sFlags(p.icon, p));
+            add:function(){ if (out){ self.setState({wantPop:p.id, wantFor:null, wantCode:self.state.codeInput||'', wantName:''}); return; } if (dis){ self.flash(out?'สินค้าหมด':'ยังไม่ตั้งราคา ตั้งได้ที่หน้าสต็อก'); return; } setCart(p.id, 1); }, rm: rmOne(p.id)}, sFlags(p.icon, p));
         });
         return Object.assign({title:c[1], giCls:'gico gi-'+c[0], tiles:tiles}, sFlags(c[2]));
       }),
@@ -1282,13 +1284,18 @@ export class Component extends DCLogic {
       return true; };
     var stTone = function(p){ return p.shop==='u' ? p.tone : p.cat; };
     var openEditFor = function(p){ return function(){ self.setState({editId:p.id, editPrice: s.prices[p.id] ? String(s.prices[p.id]) : '', editQty:'', editMemo:'', editDate:TODAY}); }; };
+    var mgSrc = s.mgPick && PMAP[s.mgPick];
+    var mgSame = function(a, b){ return a.shop === b.shop && (a.shop === 's' ? (a.grp ? a.grp === b.grp : a.cat === b.cat) : a.part === b.part); };
+    var mgMark = function(p){ if (!mgSrc) return ''; if (p.id === mgSrc.id) return ' mgsrc'; return mgSame(p, mgSrc) ? ' mgsame' : ' mgfar'; };
     var mkStockTile = function(p){
       var st = s.stock[p.id], pr = s.prices[p.id], out = st <= 0;
       return {big: p.shop==='u' ? p.size : p.name, bigCls: p.shop==='u' ? 'ss' : 'sn',
         price: pr ? baht(pr) : 'ตั้งราคา', priceCls: 'sp'+(pr ? '' : ' need'),
         stock: st, stockTxt: out ? 'หมด' : st+' ชิ้น', stockCls: 'tstock'+(out ? ' out' : (isLow(p.id) ? ' low' : '')),
         want: DMD[p.id] ? DMD[p.id].n : 0, hasWant: !!DMD[p.id],
-        cls: 'st t-'+stTone(p)+(out ? ' outt' : ''), cellCls: 'lc '+(out ? 'out' : (isLow(p.id) ? 'low' : 'ok'))+(p.shop==='u' ? '' : ' solo'), hasTop: p.shop==='u', cellTitle: (pr ? baht(pr) : 'ยังไม่ตั้งราคา')+(DMD[p.id] ? ', ถามหา '+DMD[p.id].n+' ครั้ง' : ''), aria: itemLabel(p.id)+' คงเหลือ '+st+(pr ? ' ราคา '+baht(pr) : ' ยังไม่ตั้งราคา'), open: openEditFor(p)};
+        cls: 'st t-'+stTone(p)+(out ? ' outt' : ''), cellCls: 'lc '+(out ? 'out' : (isLow(p.id) ? 'low' : 'ok'))+(p.shop==='u' ? '' : ' solo')+mgMark(p), hasTop: p.shop==='u', cellTitle: (pr ? baht(pr) : 'ยังไม่ตั้งราคา')+(DMD[p.id] ? ', ถามหา '+DMD[p.id].n+' ครั้ง' : ''), aria: itemLabel(p.id)+' คงเหลือ '+st+(pr ? ' ราคา '+baht(pr) : ' ยังไม่ตั้งราคา'),
+        open: mgSrc ? function(){ if (p.id === mgSrc.id){ self.setState({mgPick:null}); return; } if (p.shop !== mgSrc.shop){ self.flash('รวมได้เฉพาะสินค้าร้านเดียวกัน'); return; } self.setState({mgPick:null, mgOpen:true, mgFrom:mgSrc.id, mgTo:p.id, mgQ:''}); } : openEditFor(p),
+        mpick: function(e){ if (e && e.preventDefault) e.preventDefault(); if (!isOwner) return; self.setState({mgPick: self.state.mgPick === p.id ? null : p.id}); }};
     };
     var shopU = (s.stockShop||'u')==='u';
     var mergedRows = (s.merges||[]).filter(function(m){ return PMAP[m.from] && PMAP[m.from].shop === (shopU ? 'u' : 's') && PMAP[m.from].mergedInto; }).map(function(m){
@@ -2115,7 +2122,7 @@ export class Component extends DCLogic {
       onWaitShop: function(e){ self.setState({waitShop:e.target.value}); },
       onWaitQ: function(e){ self.setState({waitQ:e.target.value}); },
       openWait: function(){ self.setState({waitOpen:true}); },
-      openMerge: function(){ self.setState({mgOpen:true, mgFrom:null, mgTo:null, mgQ:'', mgShop: self.state.stockShop || 'u'}); },
+      mgPickOn: !!(s.mgPick && PMAP[s.mgPick] && s.page === 'stock'), mgPickText: s.mgPick && PMAP[s.mgPick] ? itemLabel(s.mgPick) : '', mgPickCancel: function(){ self.setState({mgPick:null}); },
       closeWait: function(){ self.setState({waitOpen:false}); },
       copyReady: function(){ self.setState({wxOpen:true, wxScope:'ready', wxSort:'cls', wxFmt:'text'}); },
       doneAll: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } var ids = {}; readyList.forEach(function(d){ ids[d.id] = 1; }); self.setState({demand: self.state.demand.map(function(x){ return ids[x.id] ? Object.assign({}, x, {notified:TODAY}) : x; })}); self.flash('แจ้งนักเรียนครบแล้ว (จองของไว้จนกว่าจะมารับของ)'); },
