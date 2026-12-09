@@ -314,7 +314,9 @@ export class Component extends DCLogic {
   componentDidUpdate(){ var self0 = this; setTimeout(function(){ self0.lockCheck(); var dk = document.querySelector && document.querySelector('.dock'); if (dk) document.documentElement.style.setProperty('--dockh', dk.offsetHeight+'px'); }, 0); this.applyTheme(); if (this._onScroll) this._onScroll(); var self = this; if (this._panelShade && typeof document !== 'undefined' && document.querySelectorAll) setTimeout(function(){ document.querySelectorAll('.mpanel').forEach(function(pn){ self._panelShade(pn); }); }, 0); }
   go(page, extra){ if (this.state.role !== 'owner' && ['dash','students','student','import','settings'].indexOf(page) >= 0) page = 'sellU';
     var u = Object.assign({page:page, q:'', searchOpen:false, drawerOpen:false}, extra||{}); var k = page==='student' ? 'students' : page;
-    if (this._navSets && this._navSets[k]){ u.seen = Object.assign({}, this.state.seen||{}); u.seen[k] = this._navSets[k].slice(); } this.setState(u); }
+    if (this._navSets && this._navSets[k]){ u.seen = Object.assign({}, this.state.seen||{}); u.seen[k] = this._navSets[k].slice(); }
+    // a new page starts at the top, not at the scroll position of the page you came from
+    var moved = page !== this.state.page; this.setState(u, function(){ if (moved && typeof window !== 'undefined') window.scrollTo(0, 0); }); }
   okFlash(text, amt, actLabel, act, sub, cls, undo){ var self = this; clearTimeout(this._ot); var t = {text:text, amt:amt||'', actLabel:actLabel||'', act:act||null, sub:sub||'', cls:cls||'', undo:undo||null, k:Date.now()}; this.setState({toastOk:null}); setTimeout(function(){ self.setState({toastOk:t}); }, 0); this._ot = setTimeout(function(){ self.setState({toastOk:null}); }, undo ? 10000 : 4200); }
   flash(msg){ var self = this; this.setState({toast:msg}); clearTimeout(this._t); this._t = setTimeout(function(){ self.setState({toast:''}); }, 2600); }
   classFor(code, date, rosters){
