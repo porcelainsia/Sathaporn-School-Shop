@@ -84,7 +84,7 @@ function uProduct(id, d){
   return {
     id, shop: 'u', groups: d.groups || m.groups || ['student'], gender: d.gender || m.gender || '',
     part: d.part || m.part || 'top', tone: d.tone || m.tone || (m.gender || 'boy'), icon: d.icon || m.icon || 'shirt',
-    name: d.categoryLabel || m.name || id, size: d.size == null ? '' : String(d.size), price: Number(d.price) || 0,
+    name: d.displayName || d.categoryLabel || m.name || id, size: d.size == null ? '' : String(d.size), price: Number(d.price) || 0,
     stock: Number(d.remaining) || 0, received: Number(d.received) || 0, cat: d.category || '',
     _order: (UORDER.indexOf(d.category) < 0 ? 99 : UORDER.indexOf(d.category)) * 1000 + sizeRank(d.category, d.size)
   };
@@ -110,7 +110,7 @@ function sProduct(id, d){
   const oi = SORDER.indexOf(d.name);
   return {
     id, shop: 's', cat: d.appCat || m.cat || guessCat(d), icon: d.icon || m.icon || guessIcon(d.name || ''),
-    name: d.name || id, size: '', price: Number(d.price) || 0, stock: Number(d.remaining) || 0, received: Number(d.received) || 0,
+    name: d.displayName || d.name || id, size: '', price: Number(d.price) || 0, stock: Number(d.remaining) || 0, received: Number(d.received) || 0,
     grp: d.grp != null ? d.grp : (m.grp || guessGrp(d)), short: d.short != null ? d.short : (m.short || ''), sub: d.sub != null ? d.sub : (m.sub || ''),
     sg: d.sg != null ? d.sg : (m.sg || ''), lv: d.lv != null ? d.lv : (m.lv || ''), hidden: !!d.hidden,
     _order: 50000 + (oi < 0 ? 500 + (Number(d.order) || 0) : oi)
@@ -332,6 +332,13 @@ export function persist(prev, next){
       const d = (Number(next.stock[id]) || 0) - (Number((prev.stock || {})[id]) || 0);
       if (!d || !_pmap[id]) return;
       q(() => updateDoc(doc(db, _pmap[id].shop === 'u' ? C.uProducts : C.sProducts, id), { remaining: increment(d) }));
+    });
+  }
+  // renamed in the item window: stored as displayName, so the original name (and the old apps) keep working
+  if (prev.pnames !== next.pnames){
+    Object.keys(next.pnames || {}).forEach(id => {
+      if ((prev.pnames || {})[id] === next.pnames[id] || !_pmap[id]) return;
+      q(() => updateDoc(doc(db, _pmap[id].shop === 'u' ? C.uProducts : C.sProducts, id), { displayName: next.pnames[id] }));
     });
   }
   if (prev.prices !== next.prices){
