@@ -420,7 +420,8 @@ export function checkName(kind, name){
 
 export async function readFile(kind, ctx, file){
   ctx = ctx || {};
-  if (!file) file = await pickFile(kind === 'roster' ? ACCEPT.roster : ACCEPT.doc);
+  if (!file) file = await fromFolder(kind, ctx);
+  if (file === 'other' || file === undefined) file = await pickFile(kind === 'roster' ? ACCEPT.roster : ACCEPT.doc);
   if (!file) return null;
   const bad = checkName(kind, file.name);
   if (bad) throw new Error(bad);
@@ -439,6 +440,66 @@ export async function readFile(kind, ctx, file){
       : 'ไม่พบรายการสินค้าในไฟล์นี้');
     return doc;
   } finally { busy(''); }
+}
+
+/* ---------- files from the connected OneDrive folder (js/folder.js) ---------- */
+const KIND_LABEL = { roster: 'รายชื่อนักเรียน', po: 'ใบสั่งซื้อ', memo: 'บันทึกข้อความ' };
+function thShort(ms){
+  if (!ms) return '';
+  const d = new Date(ms), m = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][d.getMonth()];
+  return d.getDate() + ' ' + m + ' ' + String(d.getFullYear() + 543).slice(2);
+}
+// undefined: no folder, use the file picker   'other': the person wants the picker   null: cancelled   File: chosen
+async function fromFolder(kind, ctx){
+  const fh = window.__shopFolder;
+  if (!fh) return undefined;
+  let st = await fh.ready();
+  if (!st.on) return undefined;
+  if (st.need) st = await fh.allow();
+  if (st.need) return undefined;
+  busy('กำลังดูไฟล์ในโฟลเดอร์ ' + st.name);
+  let rows;
+  try { rows = await fh.list(kind); } catch (e){ rows = null; } finally { busy(''); }
+  if (!rows) return undefined;
+  rows = rows.filter(r => !checkName(kind, r.name));
+  if (!rows.length) return undefined;
+  const used = (ctx && ctx.used) || [];
+  rows.forEach(r => { r.used = used.find(u => u.file && norm(u.file) === norm(r.name)) || null; });
+  return chooser(kind, st.name, rows);
+}
+function chooser(kind, folder, rows){
+  return new Promise(resolve => {
+    const el = document.createElement('div'); el.className = 'rdbusy';
+    el.innerHTML = '<div class="rdbox rdpick" role="dialog" aria-modal="true"><b></b><small></small><div class="rdlist"></div>'
+      + '<div class="rdft"><button class="btn ghost" data-x="other">เลือกไฟล์อื่นจากเครื่อง</button><button class="btn ghost" data-x="cancel">ยกเลิก</button></div></div>';
+    el.querySelector('b').textContent = 'เลือก' + (KIND_LABEL[kind] || 'ไฟล์') + 'จาก OneDrive';
+    el.querySelector('small').textContent = 'โฟลเดอร์ ' + folder + ' · ใหม่สุดอยู่บน';
+    const box = el.querySelector('.rdlist');
+    const fresh = rows.filter(r => !r.used), old = rows.filter(r => r.used);
+    const group = (title, list) => {
+      if (!list.length) return;
+      if (old.length && fresh.length){ const g = document.createElement('div'); g.className = 'rdgh'; g.textContent = title; box.appendChild(g); }
+      list.forEach(r => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'rdrow' + (r.used ? ' used' : '');
+        b.innerHTML = '<span class="n"></span><span class="t"></span><span class="m"></span>';
+        b.querySelector('.n').textContent = r.name; b.title = r.path + '/' + r.name;
+        b.querySelector('.m').textContent = 'แก้ไข ' + thShort(r.mod) + ' · ' + (r.path ? r.path.split('/').pop() : folder);
+        b.querySelector('.t').textContent = r.used ? 'นำเข้าแล้ว' : 'ใหม่';
+        b.addEventListener('click', async () => { close(); try { resolve(await r.file()); } catch (e){ resolve(undefined); } });
+        box.appendChild(b);
+      });
+    };
+    group('ยังไม่ได้นำเข้า', fresh); group('นำเข้าแล้ว', old);
+    let done = false;
+    const close = () => { if (done) return; done = true; el.remove(); document.removeEventListener('keydown', esc); };
+    const esc = e => { if (e.key === 'Escape'){ close(); resolve(null); } };
+    el.querySelector('[data-x=other]').addEventListener('click', () => { close(); resolve('other'); });
+    el.querySelector('[data-x=cancel]').addEventListener('click', () => { close(); resolve(null); });
+    el.addEventListener('click', e => { if (e.target === el){ close(); resolve(null); } });
+    document.addEventListener('keydown', esc);
+    document.body.appendChild(el);
+    const first = box.querySelector('.rdrow'); if (first) first.focus();
+  });
 }
 
 // A reason a file can't be used stays on screen until it is read and dismissed

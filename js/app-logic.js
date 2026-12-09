@@ -188,7 +188,9 @@ export class Component extends DCLogic {
   readDoc(kind, sample){
     var self = this, rd = typeof window !== 'undefined' && window.__shopRead;
     if (!rd){ this.pickDoc(kind, sample); return; }
-    rd(kind, {products: ALLP}).then(function(doc){
+    var st0 = this.state, used = [];
+    Object.keys(st0.batches||{}).forEach(function(id){ var b = st0.batches[id]; if (b.voided) return; [b.memo, b.po].forEach(function(d){ if (d && d.file) used.push({file:d.file, no:d.no||'', date:b.date||''}); }); });
+    rd(kind, {products: ALLP, used: used}).then(function(doc){
       if (!doc) return;
       self.setState({impLines:null});
       self.pickDoc(kind, doc);
@@ -221,6 +223,7 @@ export class Component extends DCLogic {
   }
   componentDidMount(){
     var selfL = this; window.addEventListener('resize', function(){ selfL.lockCheck(); });
+    window.addEventListener('shopfolder', function(){ selfL.setState({fldTick:Date.now()}); });
     document.addEventListener('focusin', function(e){ var t = e.target; if (t && t.tagName === 'INPUT' && t.type === 'number'){ setTimeout(function(){ try { t.select(); } catch(x){} }, 0); } });
     try { var dh0 = Number(localStorage.getItem('dockH')); if (dh0 >= 96) this.setState({dockH:dh0}); } catch(e){}
     try { var uc0 = JSON.parse(localStorage.getItem('uClosed') || 'null'); if (uc0) this.setState({uClosed:uc0}); } catch(e){}
@@ -555,6 +558,16 @@ export class Component extends DCLogic {
       dbM: icoStyle('db'), dlM: icoStyle('dl'), alertM: icoStyle('alert'), fileName:'สำรองข้อมูลร้านค้า '+thD2(TODAY)+'.xlsx',
       items: [['receipt','การขาย', s0.sales.length+' รายการ'],['box','สินค้าและสต็อก', ALLP.length+' รายการ'],['dl','การรับเข้า', Object.keys(s.batches||{}).length+' ครั้ง'],['people','นักเรียน', Object.keys(s.names||{}).length+' คน'],['wait','รายการรอของ', (s.demand||[]).length+' รายการ'],['cash','การปิดยอด', (s.closes||[]).length+' ครั้ง'],['merge','การรวมสินค้า', (s.merges||[]).length+' รายการ'],['file','ประวัติการแก้ไข', logN+' ครั้ง']].map(function(r){ return {icoM: icoStyle(r[0]), label:r[1], n:r[2]}; }),
       download:function(){ self.setState({lastBackup:TODAY, lastBackupAt:nowHM()}); self.okFlash('ดาวน์โหลดไฟล์สำรองแล้ว', '', '', null, 'สำรองข้อมูลร้านค้า '+thD2(TODAY)+'.xlsx 8 ชีต'); }};
+    // OneDrive folder: the real app adds window.__shopFolder (js/folder.js); the prototype shows the look with a sample folder
+    var fh = typeof window !== 'undefined' && window.__shopFolder, fs = fh ? fh.peek() : {supported:true, on: !!s.fldDemo, name: s.fldDemo ? 'สถาพรศึกษา' : '', need:false};
+    var fld = {icoM: icoStyle('file'), alertM: icoStyle('alert'), on: fs.on, canConnect: fs.supported,
+      pillCls: 'bkpill '+(fs.on && !fs.need ? 'ok' : (fs.need ? 'warn' : 'off')), pill: !fs.supported ? 'ใช้ไม่ได้ในเบราว์เซอร์นี้' : (fs.on ? (fs.need ? 'ต้องอนุญาตอีกครั้ง' : 'เชื่อมแล้ว') : 'ยังไม่เชื่อม'),
+      note: !fs.supported || fs.need, noteText: !fs.supported ? 'เปิดร้านด้วย Chrome หรือ Edge บนคอมพิวเตอร์ที่ซิงก์ OneDrive ไว้ จึงจะเชื่อมโฟลเดอร์ได้' : 'เบราว์เซอร์ถามสิทธิ์ใหม่หลังปิดเปิด กด "อนุญาตอีกครั้ง" หรือกดเลือกไฟล์ในหน้านำเข้า แล้วเลือก "อนุญาต"',
+      foot: fs.on ? 'โฟลเดอร์: '+fs.name+'  อ่านอย่างเดียว ไม่แก้ ไม่ย้าย ไม่ลบไฟล์' : 'เลือกโฟลเดอร์ สถาพรศึกษา ใน OneDrive ครั้งเดียว ใช้ได้กับเครื่องนี้เท่านั้น',
+      btn: fs.on ? (fs.need ? 'อนุญาตอีกครั้ง' : 'เปลี่ยนโฟลเดอร์') : 'เชื่อมโฟลเดอร์ OneDrive',
+      connect: function(){ if (!fh){ self.setState({fldDemo:true}); self.flash('ต้นแบบ: เชื่อมโฟลเดอร์ สถาพรศึกษา แล้ว'); return; }
+        (fs.on && fs.need ? fh.allow() : fh.connect()).then(function(r){ if (r && r.on) self.flash('เชื่อมโฟลเดอร์ '+r.name+' แล้ว'); self.setState({fldTick:Date.now()}); }, function(err){ if (err && err.name === 'AbortError') return; self.flash(err && err.message ? err.message : 'เชื่อมโฟลเดอร์ไม่สำเร็จ'); }); },
+      off: function(){ if (!fh){ self.setState({fldDemo:false}); return; } fh.disconnect().then(function(){ self.flash('เลิกเชื่อมโฟลเดอร์แล้ว'); self.setState({fldTick:Date.now()}); }); }};
     var cls = {open:false, notes:[], coins:[], chips:[], parts:[], moves:[]};
     if (s.clsShop){
       var csh = s.clsShop, isS = csh==='s', ccnt = s.clsCnt||{}, csum = 0, cany = false;
@@ -1783,7 +1796,7 @@ export class Component extends DCLogic {
       closeRcv: function(){ self.setState({rcvId:null, rcvPid:null, rcvVoidAsk:false}); },
       openDocFile: function(){ self.flash('เวอร์ชันจริงจะเปิดไฟล์ PDF ต้นฉบับในแท็บใหม่'); },
       dlDocFile: function(){ self.flash('เวอร์ชันจริงจะดาวน์โหลดไฟล์ต้นฉบับ'); }, rcEmpty: rcMode === 'item' ? rcItems.length === 0 : !(rcGroups.length && rcGroups[0].cards.length), rcItems: rcItems, rcIsItem: rcMode === 'item', rcNotItem: rcMode !== 'item', rcQ: s.rcQ||'', onRcQ: function(e){ self.setState({rcQ:e.target.value}); },
-      bk: bk, bellAlerts: bellAlerts, help: help, B: {sCash:bn(money.sCash), uCash:bn(money.uCash), uTr:bn(money.uTr), uTot:bn(money.uTot), sTot:bn(money.sTot), dTotal:bn(dash.total), tTotal:bn(tally.total), sTotal:bn(sell.total), ePrice:bn(edit.price), eCost:bn(edit.cost), saleTotal:bn(sale.total), clsExp:bn(cls.exp)}, cls: cls, mvp: mvp, mg: mg, ne: npe, canEdit: isOwner, viewOnly: !isOwner, stockCols: stockCols, mergedRows: mergedRows, hasMerged: mergedRows.length > 0, mergedCount: mergedRows.length+' รายการ', stockSum: stockSum, stockTabs: stockTabs, edit: edit, imp2: imp2,
+      bk: bk, fld: fld, bellAlerts: bellAlerts, help: help, B: {sCash:bn(money.sCash), uCash:bn(money.uCash), uTr:bn(money.uTr), uTot:bn(money.uTot), sTot:bn(money.sTot), dTotal:bn(dash.total), tTotal:bn(tally.total), sTotal:bn(sell.total), ePrice:bn(edit.price), eCost:bn(edit.cost), saleTotal:bn(sale.total), clsExp:bn(cls.exp)}, cls: cls, mvp: mvp, mg: mg, ne: npe, canEdit: isOwner, viewOnly: !isOwner, stockCols: stockCols, mergedRows: mergedRows, hasMerged: mergedRows.length > 0, mergedCount: mergedRows.length+' รายการ', stockSum: stockSum, stockTabs: stockTabs, edit: edit, imp2: imp2,
       editPrice: s.editPrice, editQty: s.editQty, editMemo: s.editMemo, editDate: s.editDate,
       closeEdit: function(){ self.setState({editId:null}); },
       onEditPrice: function(e){ self.setState({editPrice:e.target.value, editPriceAck:null}); },
@@ -2247,14 +2260,14 @@ export class Component extends DCLogic {
       chooseFile: function(){
         var rd = typeof window !== 'undefined' && window.__shopRead;
         if (!rd){ self.setState({fileChosen:true}); return; }
-        rd('roster').then(function(f){ if (f) self.setState({fileChosen:true, rosterFile:f}); }, function(err){ self.flash(err && err.message ? err.message : 'อ่านไฟล์ไม่สำเร็จ'); });
+        rd('roster', {used: self.state.rosters.filter(function(r){ return r.file; }).map(function(r){ return {file:r.file, no:r.term, date:r.eff}; })}).then(function(f){ if (f) self.setState({fileChosen:true, rosterFile:f}); }, function(err){ self.flash(err && err.message ? err.message : 'อ่านไฟล์ไม่สำเร็จ'); });
       },
       toPreview: function(){ if (!self.state.fileChosen){ self.flash('เลือกไฟล์ก่อน'); return; } if (!self.state.effDate){ self.flash('เลือกวันที่เริ่มใช้'); return; } if (!self.state.rosterFile && self.state.rosters.length > 1){ self.flash('ต้นแบบนี้นำเข้าได้ครั้งเดียว กดรีเซ็ตก่อน'); return; } self.setState({importStep:1}); },
       backToForm: function(){ self.setState({importStep:0}); },
       confirmImport: function(){
         var st = self.state;
         var NF = st.rosterFile || NEW_FILE;
-        var r2 = {id: st.rosterFile ? 'r'+Date.now() : 'r2', term:st.termInput||'ไม่ระบุ', eff:st.effDate, classes:Object.assign({}, NF.classes)};
+        var r2 = {id: st.rosterFile ? 'r'+Date.now() : 'r2', term:st.termInput||'ไม่ระบุ', eff:st.effDate, classes:Object.assign({}, NF.classes)}; if (st.rosterFile) r2.file = NF.fileName;
         self.setState({rosterFile:null, rosters: st.rosters.concat([r2]), names: Object.assign({}, st.names, NF.names), importStep:2, doneTerm:r2.term, doneEff:thDate(r2.eff)});
         self.flash('นำเข้ารายชื่อแล้ว');
       },

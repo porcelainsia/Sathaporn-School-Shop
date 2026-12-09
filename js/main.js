@@ -1,5 +1,6 @@
 import { mount, DCLogic } from './runtime.js';
 import { start, persist, listen, DATA } from './data.js';
+import './folder.js';
 import './readers.js';
 import './exporters.js';
 
