@@ -692,7 +692,7 @@ export class Component extends DCLogic {
     var lowGroups = [['ภายใน 1 สัปดาห์', function(r){ return r.dleft <= 7; }], ['ภายใน 2 สัปดาห์', function(r){ return r.dleft > 7; }]]
       .map(function(g){ return {title:'หมด'+g[0], rows: lowRows.filter(g[1])}; }).filter(function(g){ return g.rows.length; });
     var lowPop = {open: !!s.lowOpen, groups: lowGroups, empty: !lowRows.length, close:function(){ self.setState({lowOpen:false}); },
-      draft:function(){ self.setState({lowOpen:false}); self.go('stock',{expOpen:true, expKind:'order'}); self.flash('เปิดร่างใบสั่งซื้อจากรายการใกล้หมด'); }};
+      draft:function(){ self.setState({lowOpen:false}); self.go('stock',{memoOpen:true}); }};
 
 
     // ---------- wanted-size popup ----------
