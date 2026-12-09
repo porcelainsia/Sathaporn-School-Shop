@@ -252,9 +252,11 @@ export function listen(appLogic){
     let first = true;
     onSnapshot(collection(db, C[k]), { includeMetadataChanges: false }, snap => {
       if (first){ first = false; return; }
-      if (snap.metadata.hasPendingWrites) return; // our own save; state already has it
+      // Always keep the raw copy current, including our own saves: a later update from another
+      // collection rebuilds everything from RAW, and must not drop what we just saved.
       const m = {}; snap.forEach(d => { m[d.id] = d.data(); }); RAW[C[k]] = m;
       if (k === 'merges') DATA.merges = Object.values(m);
+      if (snap.metadata.hasPendingWrites) return; // our own save; the screen already shows it
       buildAll();
       const s = APP.state, stock = {}, prices = {};
       DATA.products.forEach(p => { stock[p.id] = p.stock; prices[p.id] = p.price; });
