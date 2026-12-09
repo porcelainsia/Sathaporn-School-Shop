@@ -2242,6 +2242,7 @@ input,select,textarea{font-size:16px}
 .rdbox{background:#fff;border-radius:16px;padding:20px 24px;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:240px;max-width:360px;text-align:center;box-shadow:0 20px 50px rgba(32,55,79,.3)}
 .rdbox b{font-family:'Kanit',sans-serif;font-weight:600;font-size:15px;word-break:break-word}
 .rdbox small{font-size:13px;color:var(--muted);min-height:18px}
+.rdwarn{align-items:stretch;text-align:left;gap:10px}.rdwarn p{margin:0;font-size:14px;line-height:22px;color:var(--ink)}.rdwarn .btn{align-self:flex-end}
 .rdspin{width:28px;height:28px;border-radius:50%;border:3px solid #E3E6EA;border-top-color:var(--shop,var(--a,#2c3e50));animation:rdspin .8s linear infinite}
 @keyframes rdspin{to{transform:rotate(360deg)}}
 

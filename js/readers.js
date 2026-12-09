@@ -394,10 +394,27 @@ const ACCEPT = {
   doc: '.docx,.pdf,.xlsx,.xls,image/*'
 };
 
+// Files the school keeps that are the wrong ones to read, told apart by their names:
+//   "... signed 12-11-2569.pdf"  the signed scan: often only the signature page, so the item table is missing
+//   สถพ สซ 69/…  a PO          สถพ ซ 69/…  a purchase memo          สถพ บ / ท  other memos (payments, reports)
+export function checkName(kind, name){
+  const n = norm(name).toLowerCase();
+  if (kind === 'roster') return '';
+  if (/\bsigned\b|ลงนาม|ลายเซ็น|scan/.test(n))
+    return 'ไฟล์นี้เป็นฉบับสแกนที่ลงนามแล้ว ซึ่งมักมีแค่หน้าลายเซ็น ไม่มีตารางรายการ ใช้ไฟล์ต้นฉบับ (Word หรือ PDF ที่ไม่มีคำว่า signed) แทน';
+  const isPo = /สถพ\s*สซ/.test(n), isMemo = /สถพ\s*ซ(?!\S*ซ)\s/.test(n) && !isPo, isOther = /สถพ\s*[บท]\s/.test(n);
+  if (kind === 'memo' && isPo) return 'ไฟล์นี้เป็นใบสั่งซื้อ (สถพ สซ) ใส่ในช่อง "ใบสั่งซื้อ" แทน';
+  if (kind === 'po' && isMemo) return 'ไฟล์นี้เป็นบันทึกข้อความ (สถพ ซ) ใส่ในช่อง "บันทึกข้อความ" แทน';
+  if (isOther) return 'ไฟล์นี้เป็นบันทึกข้อความเรื่องอื่น (สถพ บ/ท) ไม่ใช่บันทึกขอซื้อ ใช้บันทึก สถพ ซ หรือใบสั่งซื้อ สถพ สซ';
+  return '';
+}
+
 export async function readFile(kind, ctx, file){
   ctx = ctx || {};
   if (!file) file = await pickFile(kind === 'roster' ? ACCEPT.roster : ACCEPT.doc);
   if (!file) return null;
+  const bad = checkName(kind, file.name);
+  if (bad) throw new Error(bad);
   try {
     if (kind === 'roster'){
       busy('กำลังอ่าน ' + file.name);
@@ -415,6 +432,16 @@ export async function readFile(kind, ctx, file){
   } finally { busy(''); }
 }
 
+// A reason a file can't be used stays on screen until it is read and dismissed
+function notice(msg){
+  const el = document.createElement('div'); el.className = 'rdbusy';
+  el.innerHTML = '<div class="rdbox rdwarn" role="alertdialog" aria-live="assertive"><b>ใช้ไฟล์นี้ไม่ได้</b><p></p><button class="btn sm">ตกลง</button></div>';
+  el.querySelector('p').textContent = msg;
+  const close = () => el.remove();
+  el.querySelector('button').addEventListener('click', close);
+  el.addEventListener('click', e => { if (e.target === el) close(); });
+  document.body.appendChild(el); el.querySelector('button').focus();
+}
 window.__shopRead = function(kind, ctx){
-  return readFile(kind, ctx).catch(err => { busy(''); throw err; });
+  return readFile(kind, ctx).catch(err => { busy(''); notice(err && err.message ? err.message : 'อ่านไฟล์ไม่สำเร็จ'); return null; });
 };
