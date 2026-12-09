@@ -74,6 +74,15 @@ function findDate(text){
   }
   return '';
 }
+// the seller: the first shop or company named that isn't the school's own shop
+function findVendor(lines){
+  for (const raw of lines){
+    const t = norm(raw).replace(/\|/g, ' ');
+    const m = t.match(/((?:ร้าน|บริษัท|หจก\.?|ห้างหุ้นส่วน)\s*[^\s,|()]{2,40}(?:\s+(?:จำกัด|จํากัด))?)/);
+    if (m && !/สหกรณ์|โรงเรียน/.test(m[1])) return m[1].trim();
+  }
+  return '';
+}
 function findDocNo(text){
   const t = norm(text);
   const m = t.match(/ส\s*ถ\s*พ\s*(ส\s*ซ|ซ|บ|ท)\s*(\d{2})\s*\/\s*(\d{3,4})(\s*-\s*\d{1,2})?/);
@@ -373,7 +382,7 @@ export function parseDelivery(lines, products, debug){
 }
 export function parseDeliveryDoc(lines, products, fileName){
   const text = lines.join('\n');
-  return { no: findDocNo(text), date: findDate(text), file: fileName, lines: parseDelivery(lines, products) };
+  return { no: findDocNo(text), date: findDate(text), vendor: findVendor(lines), file: fileName, lines: parseDelivery(lines, products) };
 }
 
 /* ---------- file picker ---------- */

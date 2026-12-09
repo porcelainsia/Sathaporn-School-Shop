@@ -1550,7 +1550,7 @@ export class Component extends DCLogic {
         multiDoc: docs.length > 1,
         docTabs: docs.map(function(d){ return {label:d[1], cls:'segb'+(cur && cur[0]===d[0] ? ' on' : ''), pick:function(){ self.setState({rcvDoc:d[0]}); }}; }),
         isMemo: !!(cur && cur[0]==='memo'), isPo: !!(cur && cur[0]==='po'),
-        docFile: dd ? dd.file : '', docNo: dd ? dd.no : '', docDate: dd ? thDate(dd.date) : '',
+        docFile: dd ? dd.file : '', docNo: dd ? (dd.no || 'ไม่พบเลขที่') : '', docDate: dd && dd.date ? thDate(dd.date) : 'ไม่พบวันที่', vendor: (dd && dd.vendor) || (rb.po && rb.po.vendor) || 'ไม่ระบุ',
         rows: rvRows, count: rvRows.length, qty: '+'+tq+' ชิ้น', totalCost: anyCost ? baht(tc) : '—',
         costNote: anyCost ? '' : 'ยังไม่มีราคาทุน (ไม่มี PO)',
         voided: !!rb.voided, voidText: rb.voided ? 'เมื่อ '+rb.voided.at+' โดย '+rb.voided.by : '',
