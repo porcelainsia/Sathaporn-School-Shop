@@ -2247,3 +2247,5 @@ input,select,textarea{font-size:16px}
 
 /* On computers and tablets the basket list must not swallow the mouse wheel: when it has nothing more to scroll, the page scrolls */
 @media (min-width:761px){.dock .dockrows{overscroll-behavior:auto}}
+/* the basket bar sits over the bottom of the shop page: leave room so the last items can scroll clear of it (and the page always scrolls) */
+@media (min-width:761px){.sell{padding-bottom:calc(var(--dockh,140px) + 24px)}}
