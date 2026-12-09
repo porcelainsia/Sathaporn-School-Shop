@@ -2244,3 +2244,6 @@ input,select,textarea{font-size:16px}
 .rdbox small{font-size:13px;color:var(--muted);min-height:18px}
 .rdspin{width:28px;height:28px;border-radius:50%;border:3px solid #E3E6EA;border-top-color:var(--shop,var(--a,#2c3e50));animation:rdspin .8s linear infinite}
 @keyframes rdspin{to{transform:rotate(360deg)}}
+
+/* On computers and tablets the basket list must not swallow the mouse wheel: when it has nothing more to scroll, the page scrolls */
+@media (min-width:761px){.dock .dockrows{overscroll-behavior:auto}}
