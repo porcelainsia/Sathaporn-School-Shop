@@ -203,7 +203,7 @@ export class Component extends DCLogic {
       cartU:{}, cartS:{}, uFilter:'all', gFilter:'all', codeInput:'', tempName:'', transferInput:'', payMode:'cash', transferTime:'', dockOpen:false, sideMini:false, lFilter:'all', drawerOpen:false, filterOpen:false, pFilter:'all', editId:null, editPrice:'', editQty:'', editMemo:'', editDate:TODAY, imp2Open:false, imp2Step:0, memoLoaded:false, poLoaded:false, rDate:TODAY, impLines:null, impDone:'',
       sales: SEED_SALES.slice(), stock: stock, prices: prices,
       histFilter:'all', stockShop:'u', stockFilter:'all', restockOpen:null, restockQty:'', restockMemo:'',
-      receipts: SEED_RECEIPTS.slice(), demand: SEED_DEMAND.slice(), cartWant:{}, cartPick:null, cartPickPos:null, wantPop:null, wantFor:null, wantCode:'', wantName:'', waitOpen:false, waitTab:'list', expOpen:false, expFmt:'pdf', expShop:null, expPrice:true, expCost:true, expZero:true, expDmd:true, expVer:'school', stuPop:null, waitShop:'all', waitQ:'',  memoOpen:false, memoNo:'', memoDate:TODAY, memoQty:{}, memoOff:{}, memoLast:null, askHist:null, wxOpen:false, wxScope:'all', wxSort:'item', wxFmt:'pdf', stuWait:false, resvAsk:null, resvOk:{}, batches: Object.assign({}, SEED_BATCHES), rcvId:null, rcvDoc:'memo', rcvPid:null, rcvVoidAsk:false, replaceId:null, impMemoDoc:null, impPoDoc:null, dupAlert:null, studentQ:'', classFilter:'all', studentId:null,
+      receipts: SEED_RECEIPTS.slice(), demand: SEED_DEMAND.slice(), cartWant:{}, cartPick:null, cartPickPos:null, wantPop:null, wantFor:null, wantCode:'', wantName:'', waitOpen:false, waitTab:'list', expOpen:false, expFmt:'pdf', expShop:null, expPrice:true, expCost:true, expZero:true, expDmd:true, expVer:'school', stuPop:null, waitShop:'all', waitQ:'',  memoOpen:false, memoNo:'', memoDate:TODAY, memoQty:{}, memoOff:{}, memoLast:null, askHist:null, wxOpen:false, wxScope:'all', wxSort:'item', wxFmt:'text', stuWait:false, resvAsk:null, resvOk:{}, batches: Object.assign({}, SEED_BATCHES), rcvId:null, rcvDoc:'memo', rcvPid:null, rcvVoidAsk:false, replaceId:null, impMemoDoc:null, impPoDoc:null, dupAlert:null, studentQ:'', classFilter:'all', studentId:null,
       rosters:DATA.rosters.slice(), names: Object.assign({}, BASE_NAMES), lastBackup:DATA.lastBackup, lastBackupAt:DATA.lastBackupAt, dStart:DATA.dStart, dMoves:DATA.dMoves, closes:DATA.closes, merges:DATA.merges, mv:null,
       importStep:0, fileChosen:false, termInput:'2/2569', effDate:TODAY, doneTerm:'', doneEff:'',
       staff:DATA.staff, newStaff:'',
@@ -1914,7 +1914,7 @@ export class Component extends DCLogic {
         canAct: isOwner},
       waitBtn: 'นักเรียนรอของ', waitBtnN: String(readyList.length + heldList.length + waitingList.length), waitBtnCls: 'btn ghost waitbtn'+(readyList.length ? ' hot' : ''), waitTileCls: readyList.length ? 'hot' : '',
       wx: (function(){
-        var scope = s.wxScope || 'all', sort = s.wxSort || 'item', fmt = s.wxFmt || 'pdf';
+        var scope = s.wxScope || 'all', sort = s.wxSort || 'item', fmt = s.wxFmt || 'text';
         var all = [].concat(readyList.map(function(d){ return [d,'r']; }), heldList.map(function(d){ return [d,'h']; }), waitingList.map(function(d){ return [d,'w']; }));
         var list = all.filter(function(x){ return scope === 'all' || (scope === 'wait' ? x[1] === 'w' : (scope === 'ready' ? x[1] === 'r' : x[1] !== 'w')); });
         var rows = list.map(function(x){ var d = x[0], w = whoOf(d), p0 = PMAP[d.pid];
@@ -2054,9 +2054,28 @@ export class Component extends DCLogic {
             var txt = picked.map(function(x){ return [poName(x.p), x.q, x.c || ''].join('\t'); }).join('\n'); try { navigator.clipboard.writeText(txt); } catch(e){}
             self.flash('คัดลอก '+poRows.length+' รายการแล้ว วางในคอลัมน์ รายการ ของแท็บ PO ใหม่ใน Purchase Order Log'); },
           file: full && !bad ? full.replace('/','-')+' '+subject+'.docx' : '(ใส่เลขที่ก่อน) '+subject+'.docx',
-          go: function(){ if (bad){ self.flash(raw ? 'ตรวจเลขที่บันทึกข้อความอีกครั้ง' : 'ใส่เลขที่จากทะเบียนก่อน'); return; } if (!nOn){ self.flash('ยังไม่มีรายการที่จะสั่ง'); return; }
-            self.setState({memoOpen:false, memoNo:'', memoQty:{}, memoOff:{}});
-            self.flash('ต้นแบบ: ดาวน์โหลด '+full.replace('/','-')+' '+subject+'.docx (ของจริงเติมลงแม่แบบ Template - Memo ของโรงเรียน)'); }};
+          // Claude drafts the memo and the PO from this, so the app hands over everything it knows as plain text
+          go: function(){ if (raw && bad){ self.flash('ตรวจเลขที่บันทึกข้อความอีกครั้ง หรือเว้นว่างไว้'); return; } if (!nOn){ self.flash('ยังไม่มีรายการที่จะสั่ง'); return; }
+            var L = [];
+            L.push('ช่วยร่างบันทึกข้อความขอซื้อ และใบสั่งซื้อ (PO) จากข้อมูลนี้');
+            L.push('เรื่อง: '+subject);
+            L.push('เลขที่บันทึก: '+(full && !bad ? full : 'ยังไม่ระบุ (ใช้เลขถัดไปในทะเบียน)'));
+            L.push('ลงวันที่: '+(s.memoDate ? thDate(s.memoDate) : thDate(TODAY)));
+            L.push('ร้าน/ผู้ขาย: '+(vendor || 'ยังไม่ระบุ'));
+            L.push('เลขที่ PO: '+poNo);
+            L.push('');
+            L.push('สรุปตามรายการ (สำหรับตัวบันทึก):');
+            sum.forEach(function(g){ L.push(g.no+'. '+g.name+' | '+g.qty+' | ราคา '+g.price+' | รวม '+g.amt+(g.sizes ? ' | ขนาด '+g.sizes : '')); });
+            L.push('');
+            L.push('รายละเอียด (สำหรับ PO): ที่ | รายการ | จำนวน | ราคาต่อหน่วย | รวม | คงเหลือตอนนี้');
+            picked.forEach(function(x, k){ L.push((k+1)+' | '+poName(x.p)+' | '+x.q+' | '+(x.c ? fmt(x.c) : 'ไม่มีราคา')+' | '+(x.c ? fmt(x.q*x.c) : '—')+' | '+(s.stock[x.p.id]||0)); });
+            L.push('');
+            L.push('รวมทั้งสิ้น '+baht(tot)+' ('+bahtText(tot)+')');
+            if (noCost) L.push('หมายเหตุ: มี '+noCost+' รายการที่ยังไม่มีราคาทุนในระบบ ถามราคาก่อนร่าง');
+            L.push('ราคาต่อหน่วยมาจากต้นทุนล่าสุดในระบบร้านค้า');
+            var txt = L.join('\n');
+            var done = function(){ self.setState({memoOpen:false, memoNo:'', memoQty:{}, memoOff:{}}); self.okFlash('คัดลอกแล้ว', '', '', null, 'วางในแชตกับ Claude เพื่อร่างบันทึกข้อความและ PO', ''); };
+            try { navigator.clipboard.writeText(txt).then(done, function(){ self.flash('คัดลอกไม่สำเร็จ ลองอีกครั้ง'); }); } catch(e){ self.flash('คัดลอกไม่สำเร็จ ลองอีกครั้ง'); } }};
       })(),
       openMemo: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } self.setState({memoOpen:true}); },
       closeMemo: function(){ self.setState({memoOpen:false}); },
@@ -2074,9 +2093,9 @@ export class Component extends DCLogic {
           full: function(){ self.setState({stuPop:null, waitOpen:false, wxOpen:false, askHist:null}); self.go('student',{studentId:c}); }};
       })(),
       closeSp: function(){ self.setState({stuPop:null}); },
-      openWx: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } self.setState({wxOpen:true, wxScope:'all', wxSort:'item', wxFmt:'pdf'}); },
+      openWx: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } self.setState({wxOpen:true, wxScope:'all', wxSort:'item', wxFmt:'text'}); },
       closeWx: function(){ self.setState({wxOpen:false}); },
-      doWx: function(){ var st = self.state, f = st.wxFmt || 'pdf'; self.setState({wxOpen:false}); self.flash(f === 'text' ? 'คัดลอกแล้ว วางในไลน์ได้เลย' : 'ต้นแบบ: ดาวน์โหลดไฟล์แล้ว'); },
+      doWx: function(){ var st = self.state, f = st.wxFmt || 'text'; if (f !== 'text'){ self.setState({wxOpen:false}); self.flash('ต้นแบบ: ดาวน์โหลดไฟล์แล้ว'); return; } var t = self.renderVals().wx.text || ''; try { navigator.clipboard.writeText(t).then(function(){ self.setState({wxOpen:false}); self.flash('คัดลอกแล้ว วางในไลน์ได้เลย'); }, function(){ self.flash('คัดลอกไม่สำเร็จ ลองอีกครั้ง'); }); } catch(e){ self.flash('คัดลอกไม่สำเร็จ ลองอีกครั้ง'); } },
       resv: (function(){ var id = s.resvAsk; if (!id || !PMAP[id]) return {open:false, who:[]};
         return {open:true, title:itemLabel(id)+' จองไว้ให้นักเรียน', who:(RESV[id]||[]).map(function(d){ var w = whoOf(d); return {who:w.who, cls:w.cls, until:'ขอเมื่อ '+thShort(d.date)}; }),
           sub:'มีของ '+(s.stock[id]||0)+' ชิ้น จองไว้ '+(RESV[id]||[]).length+' ชิ้น ถ้าขายให้คนนี้ คนที่จองอาจไม่ได้ของ'}; })(),
