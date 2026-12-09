@@ -1,6 +1,7 @@
 import { mount, DCLogic } from './runtime.js';
 import { start, persist, listen, DATA } from './data.js';
 import './readers.js';
+import './exporters.js';
 
 // Shown before sign-in, or when the signed-in account has no access.
 class LoginOnly extends DCLogic {

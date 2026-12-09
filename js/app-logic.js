@@ -176,6 +176,15 @@ export class Component extends DCLogic {
   openWaitFor(pid){ var self = this; this.setState({editId:null, waitOpen:true, waitHi:pid});
     setTimeout(function(){ var e = document.querySelector('.whi'); if (e) e.scrollIntoView({behavior:'smooth', block:'center'}); }, 120);
     clearTimeout(this._wht); this._wht = setTimeout(function(){ self.setState({waitHi:null}); }, 6000); }
+  // Files from previews: the real app adds window.__shopExport (js/exporters.js); the prototype just names the file.
+  makeFiles(jobs, done){ var self = this, ex = typeof window !== 'undefined' && window.__shopExport;
+    if (!ex){ self.flash('ต้นแบบ: ดาวน์โหลด '+jobs.map(function(j){ return j.name+'.'+j.fmt; }).join(' และ ')); if (done) done(); return; }
+    self.flash('กำลังสร้างไฟล์…');
+    var i = 0, next = function(){ if (i >= jobs.length){ self.flash('ดาวน์โหลดแล้ว '+jobs.length+' ไฟล์'); if (done) done(); return; } var j = jobs[i++];
+      Promise.resolve(j.before ? j.before() : null).then(function(){ return new Promise(function(r){ setTimeout(r, 150); }); })
+        .then(function(){ return j.fmt === 'xlsx' ? ex.xlsx(j.sheets, j.name) : ex.paper(document.querySelector(j.sel), j.name, j.fmt); })
+        .then(next, function(err){ self.flash(err && err.message ? err.message : 'สร้างไฟล์ไม่สำเร็จ'); if (done) done(); }); };
+    next(); }
   readDoc(kind, sample){
     var self = this, rd = typeof window !== 'undefined' && window.__shopRead;
     if (!rd){ this.pickDoc(kind, sample); return; }
@@ -1112,6 +1121,7 @@ export class Component extends DCLogic {
     var hRangeList = [['all','ทั้งหมด'],['today','วันนี้'],['7d','7 วันล่าสุด'],['month','เดือนนี้'],['lastmonth','เดือนที่แล้ว'],['custom','กำหนดเอง']];
     if (hRange !== 'all'){ var rl = hRange==='custom' ? (hFrom ? thD2(hFrom) : 'เริ่มต้น')+' – '+(hTo ? thD2(hTo) : 'ล่าสุด') : hRangeList.filter(function(c){ return c[0]===hRange; })[0][1];
       hPills.unshift({label:rl, aria:'เอาช่วงวันที่ออก', remove:function(){ self.setState({hRange:'all'}); }}); }
+    var hExport = hList;
     var hist = {
       months: hMonths, empty: hMonths.length === 0, emptyQ: hMonths.length === 0 && !!(s.hQ||'').trim(), emptyF: hMonths.length === 0 && !(s.hQ||'').trim(),
       clearQ: function(){ self.setState({hQ:''}); }, clearAll: function(){ self.setState({hQ:'', hStuSel:[], hSellerSel:[], hShop:'all', hPay:'all', hRange:'all', hFrom:'', hTo:''}); }, shop: hShop, shopBox: 'sbox'+(hShop==='all' ? '' : ' '+hShop), q: s.hQ || '',
@@ -2095,7 +2105,7 @@ export class Component extends DCLogic {
       closeSp: function(){ self.setState({stuPop:null}); },
       openWx: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } self.setState({wxOpen:true, wxScope:'all', wxSort:'item', wxFmt:'text'}); },
       closeWx: function(){ self.setState({wxOpen:false}); },
-      doWx: function(){ var st = self.state, f = st.wxFmt || 'text'; if (f !== 'text'){ self.setState({wxOpen:false}); self.flash('ต้นแบบ: ดาวน์โหลดไฟล์แล้ว'); return; } var t = self.renderVals().wx.text || ''; try { navigator.clipboard.writeText(t).then(function(){ self.setState({wxOpen:false}); self.flash('คัดลอกแล้ว วางในไลน์ได้เลย'); }, function(){ self.flash('คัดลอกไม่สำเร็จ ลองอีกครั้ง'); }); } catch(e){ self.flash('คัดลอกไม่สำเร็จ ลองอีกครั้ง'); } },
+      doWx: function(){ var st = self.state, f = st.wxFmt || 'text'; if (f !== 'text'){ self.makeFiles([{fmt:f, sel:'[aria-label="ส่งออกรายชื่อนักเรียนรอของ"] .paper', name:'นักเรียนรอของ '+thD2(TODAY).replace(/\//g,'-')}], function(){ self.setState({wxOpen:false}); }); return; } var t = self.renderVals().wx.text || ''; try { navigator.clipboard.writeText(t).then(function(){ self.setState({wxOpen:false}); self.flash('คัดลอกแล้ว วางในไลน์ได้เลย'); }, function(){ self.flash('คัดลอกไม่สำเร็จ ลองอีกครั้ง'); }); } catch(e){ self.flash('คัดลอกไม่สำเร็จ ลองอีกครั้ง'); } },
       resv: (function(){ var id = s.resvAsk; if (!id || !PMAP[id]) return {open:false, who:[]};
         return {open:true, title:itemLabel(id)+' จองไว้ให้นักเรียน', who:(RESV[id]||[]).map(function(d){ var w = whoOf(d); return {who:w.who, cls:w.cls, until:'ขอเมื่อ '+thShort(d.date)}; }),
           sub:'มีของ '+(s.stock[id]||0)+' ชิ้น จองไว้ '+(RESV[id]||[]).length+' ชิ้น ถ้าขายให้คนนี้ คนที่จองอาจไม่ได้ของ'}; })(),
@@ -2130,9 +2140,9 @@ export class Component extends DCLogic {
       })(),
       openExp: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } self.setState({expOpen:true, expShop:null, expVer:'school'}); },
       closeExp: function(){ self.setState({expOpen:false}); },
-      doExp: function(){ var st = self.state, es = st.expShop || (st.stockShop||'u'), ext = (st.expVer === 'own' || (st.expFmt||'pdf') === 'pdf') ? '.pdf' : '.jpg';
-        var names = (es === 'both' ? ['u','s'] : [es]).map(function(k){ return 'สต็อก'+(k==='u' ? 'เครื่องแบบ' : 'เครื่องเขียน')+(st.expVer === 'own' ? ' สำหรับสั่งซื้อ' : '')+' '+thD2(TODAY)+ext; });
-        self.setState({expOpen:false}); self.flash('ต้นแบบ: ดาวน์โหลด '+names.join(' และ ')); },
+      doExp: function(){ var st = self.state, es = st.expShop || (st.stockShop||'u'), fmt = (st.expVer === 'own' || (st.expFmt||'pdf') === 'pdf') ? 'pdf' : 'jpg';
+        var jobs = (es === 'both' ? ['u','s'] : [es]).map(function(k){ return {fmt:fmt, sel:'[aria-label="ส่งออกสต็อก"] .paper', name:'สต็อก'+(k==='u' ? 'เครื่องแบบ' : 'เครื่องเขียน')+(st.expVer === 'own' ? ' สำหรับสั่งซื้อ' : '')+' '+thD2(TODAY).replace(/\//g,'-'), before: es === 'both' ? function(){ self.setState({expShop:k}); } : null}; });
+        self.makeFiles(jobs, function(){ self.setState({expOpen:false, expShop:es}); }); },
       resvNo: function(){ self.setState({resvAsk:null}); },
       resvYes: function(){ var id = self.state.resvAsk, ok = Object.assign({}, self.state.resvOk); ok[id] = true; self.setState({resvAsk:null, resvOk:ok}); setCart(id, 1); },
       closeWant: function(){ self.setState({wantPop:null, wantFor:null}); },
@@ -2193,7 +2203,15 @@ export class Component extends DCLogic {
           return Object.assign({}, x, {voided:{at:at, by:DATA.myName}, log:(x.log||[]).concat([{at:at, by:DATA.myName, text:'ยกเลิกการขาย: คืนสต็อก '+q+' ชิ้น'}])});
         });
         self.setState({sales:sales, stock:sk, saleVoidAsk:false}); self.flash('ยกเลิกการขายแล้ว (คืนสต็อก '+q+' ชิ้น)'); },
-      exportFake: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } self.flash('ต้นแบบ: ส่งออก Excel ตามตัวกรองที่เลือก'); },
+      exportFake: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
+        var st = self.state, rows = [], bills = [];
+        hExport.forEach(function(x){ var tot = saleTotal(x), cl = x.code ? (self.classFor(x.code, x.date) || '') : '', nm = x.code ? (st.names[x.code] || x.tempName || '') : '';
+          var base = {'วันที่': x.date, 'เวลา': x.time || '', 'ร้าน': x.shop === 'u' ? 'เครื่องแบบ' : 'เครื่องเขียน', 'รหัสนักเรียน': x.code || '', 'ชื่อ': nm, 'ชั้น': cl};
+          bills.push(Object.assign({}, base, {'รายการ': itemsText(x), 'รวม (บาท)': tot, 'เงินสด': x.voided ? 0 : tot - (x.transfer||0), 'โอน': x.voided ? 0 : (x.transfer||0), 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : (x.backdated ? 'บันทึกย้อนหลัง' : '')}));
+          x.items.forEach(function(it){ var p = PMAP[it.pid] || {};
+            rows.push(Object.assign({}, base, {'สินค้า': p.name || it.pid, 'ขนาด': p.size || '', 'จำนวน': it.qty, 'ราคา': it.price, 'รวม (บาท)': it.qty*it.price, 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : ''})); }); });
+        if (!bills.length){ self.flash('ไม่มีรายการตามตัวกรองนี้'); return; }
+        self.makeFiles([{fmt:'xlsx', name:'ประวัติการขาย '+thD2(TODAY).replace(/\//g,'-'), sheets:[{name:'รายการขาย', rows:bills, widths:[11,6,11,12,24,7,40,10,9,9,12,14]}, {name:'แยกสินค้า', rows:rows, widths:[11,6,11,12,24,7,24,6,7,7,10,12,8]}]}]); },
       bd: bd, stockView: stockView, tl: {on: tlOn, off: !tlOn, head: tlHead, months: tlMonths, range: thD2(TL0)+' ถึง '+thD2(TODAY), none: !tlHead.length,
         hiCls:'btn ghost sm tlhib'+(tlOnlyHi ? ' on' : ''), hiLabel: 'เฉพาะที่ไฮไลต์'+(tlHiN ? ' ('+tlHiN+')' : ''), hiPressed: tlOnlyHi ? 'true' : 'false',
         hiTgl: function(){ if (!tlHiN && !tlOnlyHi){ self.flash('แตะดาวหน้าไซส์เพื่อไฮไลต์ก่อน'); return; } self.setState({tlOnlyHi: !tlOnlyHi}); },
