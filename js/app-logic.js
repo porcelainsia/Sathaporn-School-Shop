@@ -558,16 +558,22 @@ export class Component extends DCLogic {
       dbM: icoStyle('db'), dlM: icoStyle('dl'), alertM: icoStyle('alert'), fileName:'สำรองข้อมูลร้านค้า '+thD2(TODAY)+'.xlsx',
       items: [['receipt','การขาย', s0.sales.length+' รายการ'],['box','สินค้าและสต็อก', ALLP.length+' รายการ'],['dl','การรับเข้า', Object.keys(s.batches||{}).length+' ครั้ง'],['people','นักเรียน', Object.keys(s.names||{}).length+' คน'],['wait','รายการรอของ', (s.demand||[]).length+' รายการ'],['cash','การปิดยอด', (s.closes||[]).length+' ครั้ง'],['merge','การรวมสินค้า', (s.merges||[]).length+' รายการ'],['file','ประวัติการแก้ไข', logN+' ครั้ง']].map(function(r){ return {icoM: icoStyle(r[0]), label:r[1], n:r[2]}; }),
       download:function(){ self.setState({lastBackup:TODAY, lastBackupAt:nowHM()}); self.okFlash('ดาวน์โหลดไฟล์สำรองแล้ว', '', '', null, 'สำรองข้อมูลร้านค้า '+thD2(TODAY)+'.xlsx 8 ชีต'); }};
-    // OneDrive folder: the real app adds window.__shopFolder (js/folder.js); the prototype shows the look with a sample folder
-    var fh = typeof window !== 'undefined' && window.__shopFolder, fs = fh ? fh.peek() : {supported:true, on: !!s.fldDemo, name: s.fldDemo ? 'สถาพรศึกษา' : '', need:false};
-    var fld = {icoM: icoStyle('file'), alertM: icoStyle('alert'), on: fs.on, canConnect: fs.supported,
-      pillCls: 'bkpill '+(fs.on && !fs.need ? 'ok' : (fs.need ? 'warn' : 'off')), pill: !fs.supported ? 'ใช้ไม่ได้ในเบราว์เซอร์นี้' : (fs.on ? (fs.need ? 'ต้องอนุญาตอีกครั้ง' : 'เชื่อมแล้ว') : 'ยังไม่เชื่อม'),
+    // OneDrive folders: the real app adds window.__shopFolder (js/folder.js); the prototype shows the look with sample folders
+    var fh = typeof window !== 'undefined' && window.__shopFolder, fdemo = s.fldDemo || [];
+    var fs = fh ? fh.peek() : {supported:true, on: fdemo.length > 0, names: fdemo, need:false};
+    var fldDone = function(r){ self.setState({fldTick:Date.now()}); return r; }, fldErr = function(err){ if (err && err.name === 'AbortError') return; self.flash(err && err.message ? err.message : 'เชื่อมโฟลเดอร์ไม่สำเร็จ'); };
+    var fld = {icoM: icoStyle('file'), alertM: icoStyle('alert'), on: fs.on, need: fs.on && fs.need, canConnect: fs.supported,
+      pillCls: 'bkpill '+(fs.on && !fs.need ? 'ok' : (fs.need ? 'warn' : 'off')), pill: !fs.supported ? 'ใช้ไม่ได้ในเบราว์เซอร์นี้' : (fs.on ? (fs.need ? 'ต้องอนุญาตอีกครั้ง' : 'เชื่อมแล้ว '+fs.names.length+' โฟลเดอร์') : 'ยังไม่เชื่อม'),
       note: !fs.supported || fs.need, noteText: !fs.supported ? 'เปิดร้านด้วย Chrome หรือ Edge บนคอมพิวเตอร์ที่ซิงก์ OneDrive ไว้ จึงจะเชื่อมโฟลเดอร์ได้' : 'เบราว์เซอร์ถามสิทธิ์ใหม่หลังปิดเปิด กด "อนุญาตอีกครั้ง" หรือกดเลือกไฟล์ในหน้านำเข้า แล้วเลือก "อนุญาต"',
-      foot: fs.on ? 'โฟลเดอร์: '+fs.name+'  อ่านอย่างเดียว ไม่แก้ ไม่ย้าย ไม่ลบไฟล์' : 'เลือกโฟลเดอร์ สถาพรศึกษา ใน OneDrive ครั้งเดียว ใช้ได้กับเครื่องนี้เท่านั้น',
-      btn: fs.on ? (fs.need ? 'อนุญาตอีกครั้ง' : 'เปลี่ยนโฟลเดอร์') : 'เชื่อมโฟลเดอร์ OneDrive',
-      connect: function(){ if (!fh){ self.setState({fldDemo:true}); self.flash('ต้นแบบ: เชื่อมโฟลเดอร์ สถาพรศึกษา แล้ว'); return; }
-        (fs.on && fs.need ? fh.allow() : fh.connect()).then(function(r){ if (r && r.on) self.flash('เชื่อมโฟลเดอร์ '+r.name+' แล้ว'); self.setState({fldTick:Date.now()}); }, function(err){ if (err && err.name === 'AbortError') return; self.flash(err && err.message ? err.message : 'เชื่อมโฟลเดอร์ไม่สำเร็จ'); }); },
-      off: function(){ if (!fh){ self.setState({fldDemo:false}); return; } fh.disconnect().then(function(){ self.flash('เลิกเชื่อมโฟลเดอร์แล้ว'); self.setState({fldTick:Date.now()}); }); }};
+      foot: fs.on ? 'อ่านอย่างเดียว ไม่แก้ ไม่ย้าย ไม่ลบไฟล์ ใช้ได้กับเครื่องนี้เท่านั้น' : 'เพิ่มโฟลเดอร์ 2569 (รายชื่อนักเรียน) และ Sathaporn Doc Library (ใบสั่งซื้อ บันทึกข้อความ) ทีละโฟลเดอร์',
+      btn: fs.on ? 'เพิ่มโฟลเดอร์' : 'เชื่อมโฟลเดอร์ OneDrive',
+      folders: fs.names.map(function(n){ return {name:n, rmLabel:'เลิกเชื่อม '+n, rm: function(){
+        if (!fh){ self.setState({fldDemo: fdemo.filter(function(x){ return x !== n; })}); return; }
+        fh.disconnect(n).then(fldDone).then(function(){ self.flash('เลิกเชื่อม '+n+' แล้ว'); }); }}; }),
+      allow: function(){ if (fh) fh.allow().then(fldDone, fldErr); },
+      connect: function(){ if (!fh){ var nx = ['2569','Sathaporn Doc Library'].filter(function(x){ return fdemo.indexOf(x) < 0; })[0] || 'Fees'; self.setState({fldDemo: fdemo.concat([nx])}); self.flash('ต้นแบบ: เชื่อมโฟลเดอร์ '+nx+' แล้ว'); return; }
+        var before = fs.names.length;
+        fh.connect().then(fldDone).then(function(r){ if (r) self.flash(r.names.length > before ? 'เพิ่มโฟลเดอร์ '+r.names[r.names.length-1]+' แล้ว' : 'โฟลเดอร์นี้เชื่อมไว้แล้ว'); }, fldErr); }};
     var cls = {open:false, notes:[], coins:[], chips:[], parts:[], moves:[]};
     if (s.clsShop){
       var csh = s.clsShop, isS = csh==='s', ccnt = s.clsCnt||{}, csum = 0, cany = false;

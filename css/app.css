@@ -2036,6 +2036,11 @@ body{font-variant-numeric:tabular-nums}
 .bkft .btn{width:auto;flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px}
 .bkft .btn .icm{width:18px;height:18px}
 .fldbtns{display:flex;gap:8px;flex:0 0 auto}
+.fldlist{display:flex;flex-wrap:wrap;gap:8px}
+.fldchip{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 4px 0 12px;border-radius:12px;background:#F4F6F8;border:1px solid var(--a-line);font-size:14px}
+.fldchip .icm{width:16px;height:16px;color:var(--muted)}.fldchip b{font-weight:600}
+.fldx{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:18px;line-height:1;cursor:pointer}
+.fldx:hover{background:#E9ECF0;color:var(--ink)}
 .fldcard .bkpill.off{background:var(--a-soft,#F1F2F4);color:var(--muted)}
 .bell.urgent i{background:#C8423B}
 .nrow.urgent{background:#FFF6F5}

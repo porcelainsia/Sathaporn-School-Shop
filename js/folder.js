@@ -3,9 +3,11 @@
 // may ask to allow it again after a restart. Read-only: nothing is ever written, moved or deleted.
 // The app sees window.__shopFolder; js/readers.js uses list() to offer files instead of the file picker.
 
-const DBN = 'shop-folder', ST = 'h', KEY = 'root';
+const DBN = 'shop-folder', ST = 'h', KEY = 'roots';
 const supported = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
-let root = null, perm = '';
+// Several folders can be linked (Chrome refuses a folder holding system files, so the parent of
+// 2569 and Sathaporn Doc Library can't be picked; each is added on its own).
+let roots = [];   // [{h, perm}]
 
 function idb(){
   return new Promise((ok, bad) => {
@@ -16,38 +18,51 @@ function idb(){
 }
 async function load(){
   const d = await idb();
-  return new Promise((ok, bad) => { const t = d.transaction(ST).objectStore(ST).get(KEY); t.onsuccess = () => ok(t.result || null); t.onerror = () => bad(t.error); });
+  const get = k => new Promise((ok, bad) => { const t = d.transaction(ST).objectStore(ST).get(k); t.onsuccess = () => ok(t.result || null); t.onerror = () => bad(t.error); });
+  const list = await get(KEY);
+  if (list) return list;
+  const old = await get('root');   // the first version kept one folder
+  return old ? [old] : [];
 }
-async function save(h){
+async function save(){
   const d = await idb();
   return new Promise((ok, bad) => {
-    const os = d.transaction(ST, 'readwrite').objectStore(ST), t = h ? os.put(h, KEY) : os.delete(KEY);
+    const t = d.transaction(ST, 'readwrite').objectStore(ST).put(roots.map(r => r.h), KEY);
     t.onsuccess = () => ok(); t.onerror = () => bad(t.error);
   });
 }
-const state = () => ({ supported, on: !!root, name: root ? root.name : '', need: !!root && perm !== 'granted' });
+const names = () => roots.map(r => r.h.name);
+const state = () => ({ supported, on: roots.length > 0, names: names(), name: names().join(' · '), need: roots.some(r => r.perm !== 'granted') });
 function changed(){ try { window.dispatchEvent(new Event('shopfolder')); } catch (e){} }
 
 const ready = (async () => {
   if (!supported) return;
-  try { root = await load(); if (root) perm = await root.queryPermission({ mode: 'read' }); }
-  catch (e){ root = null; perm = ''; }
+  try {
+    const hs = await load();
+    roots = [];
+    for (const h of hs){ let perm = 'prompt'; try { perm = await h.queryPermission({ mode: 'read' }); } catch (e){} roots.push({ h, perm }); }
+  } catch (e){ roots = []; }
   changed();
 })();
 
 // Must run straight from a click: the browser only shows its permission question then.
 async function allow(){
-  if (!root) return state();
-  try { perm = await root.requestPermission({ mode: 'read' }); } catch (e){ perm = 'denied'; }
+  for (const r of roots) if (r.perm !== 'granted'){ try { r.perm = await r.h.requestPermission({ mode: 'read' }); } catch (e){ r.perm = 'denied'; } }
   changed(); return state();
 }
 async function connect(){
   const h = await window.showDirectoryPicker({ id: 'shop-onedrive', mode: 'read', startIn: 'documents' });
-  root = h; perm = 'granted';
-  try { await save(h); } catch (e){}
+  for (const r of roots){ try { if (await r.h.isSameEntry(h)){ r.perm = 'granted'; changed(); return state(); } } catch (e){} }
+  roots.push({ h, perm: 'granted' });
+  try { await save(); } catch (e){}
   changed(); return state();
 }
-async function disconnect(){ root = null; perm = ''; try { await save(null); } catch (e){} changed(); return state(); }
+// name: remove that folder; no name: remove all
+async function disconnect(name){
+  roots = name ? roots.filter(r => r.h.name !== name) : [];
+  try { await save(); } catch (e){}
+  changed(); return state();
+}
 
 /* ---------- which files belong to which import ---------- */
 const DOC_EXT = /\.(docx|pdf|xlsx|xls|jpe?g|png|webp)$/i;
@@ -75,9 +90,10 @@ async function walk(dir, path, depth, kind, out, limit){
 // Newest first. Only the matching files are opened, so cloud-only OneDrive files are not downloaded just to list them.
 async function list(kind){
   await ready;
-  if (!root || perm !== 'granted') return null;
+  const ok = roots.filter(r => r.perm === 'granted');
+  if (!ok.length) return null;
   const found = [];
-  await walk(root, '', 0, kind, found, 400);
+  for (const r of ok) await walk(r.h, r.h.name, 1, kind, found, 400);
   const rows = [];
   for (const f of found){
     let mod = 0;
