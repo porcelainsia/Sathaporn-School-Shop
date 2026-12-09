@@ -2233,6 +2233,10 @@ input,select,textarea{font-size:16px}
 .cz-row .qst input{height:32px;font-size:15px}
 .cz-side{display:flex;flex-direction:column;gap:16px;min-width:0}
 .field .qst{width:100%;margin-top:4px}
+.sstep.qst input.mqty{flex:1 1 0;width:0;min-width:0;padding:0;text-align:center;height:36px}
+.moi{grid-template-columns:40px minmax(0,1fr) 32px 120px}
+@media (max-width:760px){.moi{grid-template-columns:36px minmax(0,1fr) 32px 108px}}
+.sstep.qst:has(.mqty){width:100%}
 @media (max-width:760px){.cz-row{grid-template-columns:minmax(0,1fr) 96px 60px;padding:8px 12px;gap:10px}.cz-row .qst{width:96px}}
 
 /* reading real files */
