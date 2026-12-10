@@ -124,6 +124,7 @@ var IMP_LINES = [
   {k:'i', doc:'กางเกงพละ ประถม ไซส์ XXL', pid:'pe_pants_XXL', base:'pe_pants_M', size:'XXL', qty:3, cost:160},
   {k:'j', doc:'ผ้าพันคอลูกเสือ (โหลละ 12 ผืน)', pid:'st_scarf_ss', check:true, qty:24, cost:22.75}
 ];
+var BILLW = [11,6,11,12,24,7,40,10,9,9,12,14], ROWW = [11,6,11,12,24,7,24,6,7,7,10,12,8];
 function saleTotal(s){ return s.items.reduce(function(a,i){ return a+i.qty*i.price; },0); }
 function itemsText(s){ return s.items.map(function(i){ return itemLabel(i.pid)+' ×'+i.qty; }).join(', '); }
 
@@ -172,6 +173,14 @@ export class Component extends DCLogic {
   // In the real app js/readers.js adds window.__shopRead, which opens the file and reads it.
   // The prototype has no reader, so it uses the sample documents.
   // waiting list <-> item window: jump either way; the waiting list highlights that item like the size jump does
+  // sales list -> {bills, rows} for Excel (history export, daily report, backup)
+  salesBook(list){ var self = this, st = this.state, rows = [], bills = [];
+        (list||[]).forEach(function(x){ var tot = saleTotal(x), cl = x.code ? (self.classFor(x.code, x.date) || '') : '', nm = x.code ? (st.names[x.code] || x.tempName || '') : '';
+          var base = {'วันที่': x.date, 'เวลา': x.time || '', 'ร้าน': x.shop === 'u' ? 'เครื่องแบบ' : 'เครื่องเขียน', 'รหัสนักเรียน': x.code || '', 'ชื่อ': nm, 'ชั้น': cl};
+          bills.push(Object.assign({}, base, {'รายการ': itemsText(x), 'รวม (บาท)': tot, 'เงินสด': x.voided ? 0 : tot - (x.transfer||0), 'โอน': x.voided ? 0 : (x.transfer||0), 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : (x.backdated ? 'บันทึกย้อนหลัง' : '')}));
+          x.items.forEach(function(it){ var p = PMAP[it.pid] || {};
+            rows.push(Object.assign({}, base, {'สินค้า': p.name || it.pid, 'ขนาด': p.size || '', 'จำนวน': it.qty, 'ราคา': it.price, 'รวม (บาท)': it.qty*it.price, 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : ''})); }); });
+    return {bills:bills, rows:rows}; }
   openItemFromWait(pid){ this.setState({waitOpen:false, waitHi:null, editId:pid}); }
   openWaitFor(pid){ var self = this; this.setState({editId:null, waitOpen:true, waitHi:pid});
     setTimeout(function(){ var e = document.querySelector('.whi'); if (e) e.scrollIntoView({behavior:'smooth', block:'center'}); }, 120);
@@ -557,7 +566,17 @@ export class Component extends DCLogic {
     var bk = {due: bkDue, pillCls:'bkpill '+(bkDue ? 'warn' : 'ok'), pillText:'สำรองล่าสุด '+bkLast, dueText:'ไม่ได้สำรองข้อมูลมา '+bkDays+' วันแล้ว ควรดาวน์โหลดเก็บไว้เดือนละครั้ง',
       dbM: icoStyle('db'), dlM: icoStyle('dl'), alertM: icoStyle('alert'), fileName:'สำรองข้อมูลร้านค้า '+thD2(TODAY)+'.xlsx',
       items: [['receipt','การขาย', s0.sales.length+' รายการ'],['box','สินค้าและสต็อก', ALLP.length+' รายการ'],['dl','การรับเข้า', Object.keys(s.batches||{}).length+' ครั้ง'],['people','นักเรียน', Object.keys(s.names||{}).length+' คน'],['wait','รายการรอของ', (s.demand||[]).length+' รายการ'],['cash','การปิดยอด', (s.closes||[]).length+' ครั้ง'],['merge','การรวมสินค้า', (s.merges||[]).length+' รายการ'],['file','ประวัติการแก้ไข', logN+' ครั้ง']].map(function(r){ return {icoM: icoStyle(r[0]), label:r[1], n:r[2]}; }),
-      download:function(){ self.setState({lastBackup:TODAY, lastBackupAt:nowHM()}); self.okFlash('ดาวน์โหลดไฟล์สำรองแล้ว', '', '', null, 'สำรองข้อมูลร้านค้า '+thD2(TODAY)+'.xlsx 8 ชีต'); }};
+      download:function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
+        var st = self.state, bk = self.salesBook(st.sales), sheets = [];
+        sheets.push({name:'รายการขาย', rows:bk.bills, widths:BILLW}, {name:'แยกสินค้า', rows:bk.rows, widths:ROWW});
+        sheets.push({name:'สินค้าและสต็อก', rows: ALLP.map(function(p){ return {'รหัสสินค้า':p.id, 'ร้าน':p.shop === 'u' ? 'เครื่องแบบ' : 'เครื่องเขียน', 'สินค้า':p.name, 'ขนาด':p.size||'', 'คงเหลือ':st.stock[p.id]||0, 'ราคาขาย':st.prices[p.id]||0}; }), widths:[22,11,30,7,9,9]});
+        sheets.push({name:'รับเข้า', rows: (st.receipts||[]).map(function(r){ return {'วันที่':r.date, 'สินค้า':r.label||(PMAP[r.pid]||{}).name||r.pid, 'จำนวน':r.qty, 'ต้นทุน/ชิ้น':r.cost == null ? '' : r.cost, 'เลขที่บันทึก':r.memo||''}; }), widths:[11,34,7,10,16]});
+        sheets.push({name:'นักเรียน', rows: Object.keys(st.names||{}).sort().map(function(c){ return {'รหัส':c, 'ชื่อ':st.names[c], 'ชั้น (วันนี้)':self.classFor(c, TODAY)||''}; }), widths:[9,30,10]});
+        sheets.push({name:'รายชื่อแต่ละภาคเรียน', rows: (st.rosters||[]).map(function(r){ return {'ภาคเรียน':r.term, 'ใช้ตั้งแต่':r.eff, 'จำนวนนักเรียน':Object.keys(r.classes||{}).length, 'ไฟล์':r.file||''}; }), widths:[10,11,12,34]});
+        sheets.push({name:'ปิดยอด', rows: (st.closes||[]).map(function(c){ return {'วันที่':c.date, 'เวลา':c.at||'', 'ร้าน':c.shop === 'u' ? 'เครื่องแบบ' : 'เครื่องเขียน', 'ตั้งต้น':c.opening||0, 'ขายเงินสด':c.sales||0, 'ควรมี':c.expected, 'นับได้':c.counted, 'ต่าง':c.diff||0, 'เหตุผล':c.reason||'', 'บันทึก':c.note||''}; }), widths:[11,6,11,9,9,9,9,9,20,30]});
+        sheets.push({name:'เงินเข้าออก', rows: (st.dMoves||[]).map(function(m){ return {'วันที่':m.date, 'เวลา':m.at||'', 'ทิศทาง':m.dir === 'out' ? 'ออก' : 'เข้า', 'ประเภท':m.kind||'', 'จำนวน':m.amt, 'บันทึก':m.note||''}; }), widths:[11,6,7,14,9,30]});
+        sheets.forEach(function(sh){ if (!sh.rows.length) sh.rows = [{'หมายเหตุ':'ไม่มีข้อมูล'}]; });
+        self.makeFiles([{fmt:'xlsx', name:'สำรองข้อมูลร้านค้า '+thD2(TODAY).replace(/\//g,'-'), sheets:sheets}], function(){ self.setState({lastBackup:TODAY, lastBackupAt:nowHM()}); self.okFlash('ดาวน์โหลดไฟล์สำรองแล้ว', '', '', null, 'สำรองข้อมูลร้านค้า '+thD2(TODAY)+'.xlsx '+sheets.length+' ชีต'); }); }};
     // OneDrive folders: the real app adds window.__shopFolder (js/folder.js); the prototype shows the look with sample folders
     var fh = typeof window !== 'undefined' && window.__shopFolder, fdemo = s.fldDemo || [];
     var fs = fh ? fh.peek() : {supported:true, on: fdemo.length > 0, names: fdemo, need:false};
@@ -1123,7 +1142,8 @@ export class Component extends DCLogic {
             toggle:function(){ var o = Object.assign({}, self.state.hDays||{}); o[D.key] = !dop; self.setState({hDays:o}); },
             copyU:function(){ self.setState({cpv:{k:'u', date:D.key}}); },
             copyS:function(){ self.setState({cpv:{k:'s', date:D.key}}); },
-            xlsx:function(){ self.flash('ต้นแบบ: ดาวน์โหลดรายงานประจำวัน '+thDate(D.key)+' (แยกตารางเครื่องแบบและเครื่องเขียนให้แล้ว)'); }};
+            xlsx:function(){ var bk = self.salesBook(D.sales), u = bk.bills.filter(function(b){ return b['ร้าน'] === 'เครื่องแบบ'; }), sv = bk.bills.filter(function(b){ return b['ร้าน'] !== 'เครื่องแบบ'; });
+              self.makeFiles([{fmt:'xlsx', name:'รายงานประจำวัน '+thD2(D.key).replace(/\//g,'-'), sheets:[{name:'เครื่องแบบ', rows:u.length ? u : [{'หมายเหตุ':'ไม่มีการขาย'}], widths:BILLW}, {name:'เครื่องเขียน', rows:sv.length ? sv : [{'หมายเหตุ':'ไม่มีการขาย'}], widths:BILLW}, {name:'แยกสินค้า', rows:bk.rows, widths:ROWW}]}]); }};
         })};
     });
     var hPills = [];
@@ -1638,6 +1658,7 @@ export class Component extends DCLogic {
     var unmatchedList = unmatchedSales.filter(function(x){ if (seenU[x.code]) return false; seenU[x.code] = 1; return true; }).map(function(x){
       return {code:x.code, name: x.tempName ? '('+x.tempName+')' : '', date:thDate(x.date)};
     });
+    var umAll = unmatchedList.length, umShown = s.umAll ? unmatchedList : unmatchedList.slice(0, 24);
 
     // ---------- student detail ----------
     var sid = s.studentId;
@@ -1684,7 +1705,7 @@ export class Component extends DCLogic {
     var hasR2 = s.rosters.length > 1;
     var imp = {
       s0: s.importStep===0, s1: s.importStep===1, s2: s.importStep===2,
-      noFile: !s.fileChosen, hasFile: s.fileChosen, fileName: NF.fileName, fileCount: Object.keys(NF.classes).length, skipNote: NF.skipped && NF.skipped.length ? 'ข้าม '+NF.skipped.length+' คนที่ไม่มีเลขประจำตัว ('+NF.skipped.map(function(x){ return x.name+' '+x.cls; }).slice(0,3).join(', ')+(NF.skipped.length > 3 ? ' …' : '')+')' : '', hasSkip: !!(NF.skipped && NF.skipped.length), resetLabel: s.rosterFile ? 'นำเข้าไฟล์อื่น' : 'รีเซ็ตตัวอย่าง',
+      noFile: !s.fileChosen, hasFile: s.fileChosen, fileName: NF.fileName, fileCount: Object.keys(NF.classes).length, skipNote: NF.skipped && NF.skipped.length ? 'ข้าม '+NF.skipped.length+' คนที่ไม่มีเลขประจำตัว ('+NF.skipped.map(function(x){ return x.name+' '+x.cls; }).slice(0,3).join(', ')+(NF.skipped.length > 3 ? ' …' : '')+')' : '', hasSkip: !!(NF.skipped && NF.skipped.length), resetLabel: s.rosterFile || (typeof window !== 'undefined' && window.__shopRead) ? 'นำเข้าไฟล์อื่น' : 'รีเซ็ตตัวอย่าง',
       effLabel: effL, newRows:newRows, newCount:newRows.length, changes:changes, changeCount:changes.length, missing:missing, missingCount:missing.length,
       sameCount: same, matchTotal: matchTotal, doneTerm: s.doneTerm, doneEff: s.doneEff
     };
@@ -1695,7 +1716,14 @@ export class Component extends DCLogic {
     var rosterRows = s.rosters.slice().sort(function(a,b){ return b.eff.localeCompare(a.eff); }).map(function(r, ix){
       var future = r.eff > TODAY;
       var st = future ? 'เริ่มใช้ในอนาคต' : (ix === s.rosters.filter(function(z){ return z.eff > TODAY; }).length ? 'ใช้อยู่' : 'ก่อนหน้า');
-      return {term:r.term, count:Object.keys(r.classes).length, eff:thDate(r.eff), status:st, statusCls: st==='ใช้อยู่' ? 'tag ok' : 'tag off'};
+      var asking = s.rosterDel === r.id;
+      return {term:r.term, count:Object.keys(r.classes).length, eff:thDate(r.eff), effRaw:r.eff, status:st, statusCls: st==='ใช้อยู่' ? 'tag ok' : 'tag off',
+        canEdit: s.role === 'owner', viewOnly: s.role !== 'owner', effLabel:'วันที่เริ่มใช้ ภาคเรียน '+r.term,
+        onEff: function(e){ var v = e.target.value; if (!v) return; self.setState({rosters: self.state.rosters.map(function(z){ return z.id === r.id ? Object.assign({}, z, {eff:v}) : z; })}); self.flash('ภาคเรียน '+r.term+' ใช้ตั้งแต่ '+thDate(v)); },
+        rmCls: 'btn ghost sm rrm'+(asking ? ' danger' : ''), rmLabel: asking ? 'ยืนยันลบ' : 'ลบ', rmAria: 'ลบรายชื่อภาคเรียน '+r.term,
+        rm: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
+          if (self.state.rosterDel !== r.id){ self.setState({rosterDel:r.id}); return; }
+          self.setState({rosterDel:null, rosters: self.state.rosters.filter(function(z){ return z.id !== r.id; })}); self.flash('ลบรายชื่อภาคเรียน '+r.term+' แล้ว'); }};
     });
 
     // ---------- settings ----------
@@ -2238,12 +2266,7 @@ export class Component extends DCLogic {
         });
         self.setState({sales:sales, stock:sk, saleVoidAsk:false}); self.flash('ยกเลิกการขายแล้ว (คืนสต็อก '+q+' ชิ้น)'); },
       exportFake: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
-        var st = self.state, rows = [], bills = [];
-        hExport.forEach(function(x){ var tot = saleTotal(x), cl = x.code ? (self.classFor(x.code, x.date) || '') : '', nm = x.code ? (st.names[x.code] || x.tempName || '') : '';
-          var base = {'วันที่': x.date, 'เวลา': x.time || '', 'ร้าน': x.shop === 'u' ? 'เครื่องแบบ' : 'เครื่องเขียน', 'รหัสนักเรียน': x.code || '', 'ชื่อ': nm, 'ชั้น': cl};
-          bills.push(Object.assign({}, base, {'รายการ': itemsText(x), 'รวม (บาท)': tot, 'เงินสด': x.voided ? 0 : tot - (x.transfer||0), 'โอน': x.voided ? 0 : (x.transfer||0), 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : (x.backdated ? 'บันทึกย้อนหลัง' : '')}));
-          x.items.forEach(function(it){ var p = PMAP[it.pid] || {};
-            rows.push(Object.assign({}, base, {'สินค้า': p.name || it.pid, 'ขนาด': p.size || '', 'จำนวน': it.qty, 'ราคา': it.price, 'รวม (บาท)': it.qty*it.price, 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : ''})); }); });
+        var bk = self.salesBook(hExport), bills = bk.bills, rows = bk.rows;
         if (!bills.length){ self.flash('ไม่มีรายการตามตัวกรองนี้'); return; }
         self.makeFiles([{fmt:'xlsx', name:'ประวัติการขาย '+thD2(TODAY).replace(/\//g,'-'), sheets:[{name:'รายการขาย', rows:bills, widths:[11,6,11,12,24,7,40,10,9,9,12,14]}, {name:'แยกสินค้า', rows:rows, widths:[11,6,11,12,24,7,24,6,7,7,10,12,8]}]}]); },
       bd: bd, stockView: stockView, tl: {on: tlOn, off: !tlOn, head: tlHead, months: tlMonths, range: thD2(TL0)+' ถึง '+thD2(TODAY), none: !tlHead.length,
@@ -2267,7 +2290,7 @@ export class Component extends DCLogic {
         self.setState({stock:stock, receipts:[{date:TODAY, label:itemLabel(id), qty:qn, memo:(st.restockMemo||'').trim()}].concat(st.receipts), restockOpen:null, restockQty:'', restockMemo:''});
         self.flash('รับเข้า '+itemLabel(id)+' +'+qn+' แล้ว');
       },
-      hasUnmatched: unmatchedList.length > 0 && Object.keys(s.names||{}).length > 0, unmatchedCount: unmatchedList.length, unmatchedList: unmatchedList,
+      hasUnmatched: unmatchedList.length > 0 && Object.keys(s.names||{}).length > 0, unmatchedCount: unmatchedList.length, unmatchedList: umShown, umMore: umAll > 24, umMoreLabel: s.umAll ? 'ย่อ' : 'ดูทั้งหมด '+umAll+' รหัส', umTgl: function(){ self.setState({umAll: !self.state.umAll}); },
       studentQ: s.studentQ, onStudentQ: function(e){ self.setState({studentQ:e.target.value}); },
       classChips: classChips, stuF: stuF, studentRows: studentRows, studentsEmpty: studentRows.length === 0, stuNoRoster: studentRows.length === 0 && !Object.keys(s.names||{}).length, stuNoMatch: studentRows.length === 0 && Object.keys(s.names||{}).length > 0,
       stuClear: function(){ self.setState({studentQ:'', classSel:[], stuStSel:[], stuStatus:'all'}); },

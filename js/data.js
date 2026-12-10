@@ -264,7 +264,7 @@ export function listen(appLogic){
       try {
         APP.setState({ sales: DATA.sales, stock, prices, receipts: DATA.receipts, batches: DATA.batches, demand: DATA.demand,
           closes: DATA.closes, dMoves: DATA.dMoves, merges: DATA.merges, names: Object.assign({}, s.names, DATA.names),
-          rosters: DATA.rosters.length ? DATA.rosters : s.rosters, staff: DATA.staff, dStart: DATA.dStart });
+          rosters: DATA.rosters, staff: DATA.staff, dStart: DATA.dStart });
       } finally { applying = false; }
     }, err => console.error('listen failed', k, err));
   });
