@@ -1229,6 +1229,7 @@ html[data-theme="s"] .app{background:color-mix(in srgb,var(--shop) 6%,#fff)}
 .sti{position:relative;background:#fff;border:1px solid #E3E6EA;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 2px rgba(32,40,55,.05);min-height:132px}
 .sti:hover{border-color:var(--shop,var(--a))}
 .shit{position:absolute;inset:0;border:0;background:none;border-radius:12px;cursor:pointer;z-index:1}
+.sti .sstep{position:relative;z-index:2}
 .snm{font-weight:600;font-size:14px;line-height:1.3}
 .srw{display:flex;align-items:baseline;justify-content:space-between;margin-top:auto}
 .sp2{font-weight:600}
