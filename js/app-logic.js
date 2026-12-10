@@ -39,6 +39,8 @@ function icoKey(p){ var n = p.name || '';
   if (/ผ้าพันคอ/.test(n)) return 'scarf'; if (/หนัง/.test(n)) return 'wogleather'; if (/วอกเกิ้ลลูกเสือ/.test(n)) return 'wogscout'; if (/วอกเกิ้ล/.test(n)) return 'woguide';
   if (/เชือก/.test(n)) return 'rope'; return ICO_OLD[p.icon] || 'notebook'; }
 var ICO_M = {};
+ICO_D.monitor = ["M3 6.5c0-1.65 1.35-3 3-3h12c1.65 0 3 1.35 3 3v7c0 1.65-1.35 3-3 3H6c-1.65 0-3-1.35-3-3v-7Z","M12 16.5v4M8 20.5h8"];
+ICO_D.phone = ["M6.5 5c0-1.65 1.35-3 3-3h5c1.65 0 3 1.35 3 3v14c0 1.65-1.35 3-3 3h-5c-1.65 0-3-1.35-3-3V5Z","M11 18.5h2"];
 function icoStyle(k){ k = ICO_D[k] ? k : (ICO_OLD[k] || 'notebook'); if (ICO_M[k]) return ICO_M[k];
   var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+ICO_D[k].map(function(d){ return '<path d="'+d+'"/>'; }).join('')+'</svg>';
   var u = "url('data:image/svg+xml,"+encodeURIComponent(svg)+"')";
@@ -124,6 +126,9 @@ var IMP_LINES = [
   {k:'i', doc:'กางเกงพละ ประถม ไซส์ XXL', pid:'pe_pants_XXL', base:'pe_pants_M', size:'XXL', qty:3, cost:160},
   {k:'j', doc:'ผ้าพันคอลูกเสือ (โหลละ 12 ผืน)', pid:'st_scarf_ss', check:true, qty:24, cost:22.75}
 ];
+// devices signed in to the shop (the real app fills these from Firestore, js/data.js)
+var DEVICE_ME = DATA.me;
+var SAMPLE_DEVICES = DATA.devices;
 var BILLW = [11,6,11,12,24,7,40,10,9,9,12,14], ROWW = [11,6,11,12,24,7,24,6,7,7,10,12,8];
 function saleTotal(s){ return s.items.reduce(function(a,i){ return a+i.qty*i.price; },0); }
 function itemsText(s){ return s.items.map(function(i){ return itemLabel(i.pid)+' ×'+i.qty; }).join(', '); }
@@ -227,6 +232,7 @@ export class Component extends DCLogic {
       rosters:DATA.rosters.slice(), names: Object.assign({}, BASE_NAMES), lastBackup:DATA.lastBackup, lastBackupAt:DATA.lastBackupAt, dStart:DATA.dStart, dMoves:DATA.dMoves, closes:DATA.closes, merges:DATA.merges, mv:null,
       importStep:0, fileChosen:false, termInput:'2/2569', effDate:TODAY, doneTerm:'', doneEff:'',
       staff:DATA.staff, newStaff:'',
+      devices:DATA.devices, myDevice:DATA.deviceId, dvName:null, dvNameVal:'', dvOut:null,
       transferEmail:'', transferStep:0, toast:''
     };
   }
@@ -593,6 +599,23 @@ export class Component extends DCLogic {
       connect: function(){ if (!fh){ var nx = ['2569','Sathaporn Doc Library'].filter(function(x){ return fdemo.indexOf(x) < 0; })[0] || 'Fees'; self.setState({fldDemo: fdemo.concat([nx])}); self.flash('ต้นแบบ: เชื่อมโฟลเดอร์ '+nx+' แล้ว'); return; }
         var before = fs.names.length;
         fh.connect().then(fldDone).then(function(r){ if (r) self.flash(r.names.length > before ? 'เพิ่มโฟลเดอร์ '+r.names[r.names.length-1]+' แล้ว' : 'โฟลเดอร์นี้เชื่อมไว้แล้ว'); }, fldErr); }};
+    // devices
+    var dvNow = Date.now(), dvAgo = function(ms){ var m = Math.round((dvNow-ms)/60000); if (m < 2) return 'เมื่อสักครู่'; if (m < 60) return m+' นาทีที่แล้ว'; var h = Math.round(m/60); if (h < 24) return h+' ชั่วโมงที่แล้ว'; var d = Math.round(h/24); return d < 31 ? d+' วันที่แล้ว' : thD2(new Date(ms+7*3600000).toISOString().slice(0,10)); };
+    var dvList = (s.devices||[]).filter(function(d){ return s.role === 'owner' || (d.email||'').toLowerCase() === (DEVICE_ME||'').toLowerCase(); }).slice().sort(function(a,b){ return (b.deviceId === s.myDevice) - (a.deviceId === s.myDevice) || (b.last||0) - (a.last||0); });
+    var dvGroups = [], dvBy = {};
+    dvList.forEach(function(d){ var k = (d.email||'').toLowerCase(); if (!dvBy[k]){ dvBy[k] = {name:d.name||k, email:d.email, rows:[]}; dvGroups.push(dvBy[k]); }
+      var isMe = d.deviceId === s.myDevice, naming = s.dvName === d.id, asking = s.dvOut === d.id;
+      dvBy[k].rows.push({cls:'dvrow'+(isMe ? ' me' : '')+(d.revoke ? ' gone' : ''), icoM: icoStyle(d.kind === 'phone' ? 'phone' : 'monitor'), title: d.nick || d.label, isMe:isMe, live: !isMe && !d.revoke && dvNow-(d.last||0) < 3*60000, revoked: !!d.revoke,
+        sub: (d.nick ? d.label+' · ' : '')+(isMe ? 'ใช้อยู่ตอนนี้' : 'ใช้ล่าสุด '+dvAgo(d.last||0))+' · เข้าสู่ระบบครั้งแรก '+thD2(new Date((d.first||dvNow)+7*3600000).toISOString().slice(0,10)),
+        naming:naming, notNaming:!naming, nameVal: s.dvNameVal, canName:!d.revoke, nameLabel: naming ? 'ยกเลิก' : 'ตั้งชื่อ',
+        onName: function(e){ self.setState({dvNameVal:e.target.value}); },
+        name: function(){ self.setState(naming ? {dvName:null} : {dvName:d.id, dvNameVal:d.nick||'', dvOut:null}); },
+        saveName: function(){ var v = (self.state.dvNameVal||'').trim().slice(0,40); self.setState({dvName:null, devices: self.state.devices.map(function(z){ return z.id === d.id ? Object.assign({}, z, {nick:v}) : z; })}); self.flash(v ? 'ตั้งชื่อเป็น '+v+' แล้ว' : 'ใช้ชื่อเครื่องเดิมแล้ว'); },
+        canOut: !d.revoke, outCls: 'btn sm '+(asking ? 'danger' : 'ghost'), outLabel: asking ? 'ยืนยันออกจากระบบ' : (isMe ? 'ออกจากระบบ' : 'ให้ออกจากระบบ'),
+        out: function(){ if (self.state.dvOut !== d.id){ self.setState({dvOut:d.id, dvName:null}); return; }
+          if (isMe){ if (typeof window !== 'undefined' && window.__shopSignOut){ self.setState({dvOut:null, devices: self.state.devices.filter(function(z){ return z.id !== d.id; })}); setTimeout(window.__shopSignOut, 400); } else self.flash('ต้นแบบ: ออกจากระบบเครื่องนี้'); return; }
+          self.setState({dvOut:null, devices: self.state.devices.map(function(z){ return z.id === d.id ? Object.assign({}, z, {revoke:true}) : z; })}); self.flash((d.nick||d.label)+' จะออกจากระบบ'); }}); });
+    var dv = {groups:dvGroups, empty:!dvGroups.length, count: dvList.length ? dvList.length+' เครื่อง' : ''};
     var cls = {open:false, notes:[], coins:[], chips:[], parts:[], moves:[]};
     if (s.clsShop){
       var csh = s.clsShop, isS = csh==='s', ccnt = s.clsCnt||{}, csum = 0, cany = false;
@@ -1843,7 +1866,7 @@ export class Component extends DCLogic {
       closeRcv: function(){ self.setState({rcvId:null, rcvPid:null, rcvVoidAsk:false}); },
       openDocFile: function(){ self.flash('เวอร์ชันจริงจะเปิดไฟล์ PDF ต้นฉบับในแท็บใหม่'); },
       dlDocFile: function(){ self.flash('เวอร์ชันจริงจะดาวน์โหลดไฟล์ต้นฉบับ'); }, rcEmpty: rcMode === 'item' ? rcItems.length === 0 : !(rcGroups.length && rcGroups[0].cards.length), rcItems: rcItems, rcIsItem: rcMode === 'item', rcNotItem: rcMode !== 'item', rcQ: s.rcQ||'', onRcQ: function(e){ self.setState({rcQ:e.target.value}); },
-      bk: bk, fld: fld, bellAlerts: bellAlerts, help: help, B: {sCash:bn(money.sCash), uCash:bn(money.uCash), uTr:bn(money.uTr), uTot:bn(money.uTot), sTot:bn(money.sTot), dTotal:bn(dash.total), tTotal:bn(tally.total), sTotal:bn(sell.total), ePrice:bn(edit.price), eCost:bn(edit.cost), saleTotal:bn(sale.total), clsExp:bn(cls.exp)}, cls: cls, mvp: mvp, mg: mg, ne: npe, canEdit: isOwner, viewOnly: !isOwner, stockCols: stockCols, mergedRows: mergedRows, hasMerged: mergedRows.length > 0, mergedCount: mergedRows.length+' รายการ', stockSum: stockSum, stockTabs: stockTabs, edit: edit, imp2: imp2,
+      bk: bk, fld: fld, dv: dv, meEmail: DEVICE_ME, bellAlerts: bellAlerts, help: help, B: {sCash:bn(money.sCash), uCash:bn(money.uCash), uTr:bn(money.uTr), uTot:bn(money.uTot), sTot:bn(money.sTot), dTotal:bn(dash.total), tTotal:bn(tally.total), sTotal:bn(sell.total), ePrice:bn(edit.price), eCost:bn(edit.cost), saleTotal:bn(sale.total), clsExp:bn(cls.exp)}, cls: cls, mvp: mvp, mg: mg, ne: npe, canEdit: isOwner, viewOnly: !isOwner, stockCols: stockCols, mergedRows: mergedRows, hasMerged: mergedRows.length > 0, mergedCount: mergedRows.length+' รายการ', stockSum: stockSum, stockTabs: stockTabs, edit: edit, imp2: imp2,
       editPrice: s.editPrice, editQty: s.editQty, editMemo: s.editMemo, editDate: s.editDate,
       closeEdit: function(){ self.setState({editId:null, editName:null}); },
       onEditPrice: function(e){ self.setState({editPrice:e.target.value, editPriceAck:null}); },

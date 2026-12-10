@@ -64,9 +64,57 @@ export const DATA = {
   auth: 'login', role: 'none', me: '', myName: '', user: null,
   products: [], sales: [], receipts: [], batches: {}, demand: [], names: {}, rosters: [],
   closes: [], dMoves: [], merges: [], dStart: { date: bangkokDate(), amt: 0 }, staff: [],
-  lastBackup: '', lastBackupAt: '',
+  lastBackup: '', lastBackupAt: '', devices: [], deviceId: '',
   signIn, signOut
 };
+
+// ---------- devices: every browser that signs in is remembered in shop_devices (shared by trial and real mode) ----------
+const DEV_COL = 'shop_devices';
+function deviceIdHere(){
+  let id = '';
+  try { id = localStorage.getItem('shop_device_id') || ''; } catch (e){}
+  if (!id){
+    id = 'd' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    try { localStorage.setItem('shop_device_id', id); } catch (e){}
+  }
+  return id;
+}
+function deviceLabel(){
+  const ua = navigator.userAgent || '';
+  const os = /iPad|Macintosh.*Mobile|Macintosh.*Touch/.test(ua) && navigator.maxTouchPoints > 1 ? 'iPad'
+    : /iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android'
+    : /CrOS/.test(ua) ? 'Chromebook' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'อุปกรณ์อื่น';
+  const br = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Line\//.test(ua) ? 'LINE'
+    : /FBAN|FBAV/.test(ua) ? 'Facebook' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /OPR\//.test(ua) ? 'Opera'
+    : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'เบราว์เซอร์';
+  const kind = /iPhone|Android.*Mobile|Mobile.*Android/.test(ua) ? 'phone' : (os === 'iPad' || /Android/.test(ua) ? 'tablet' : 'pc');
+  return { label: os + ' · ' + br, kind: kind === 'tablet' ? 'phone' : kind };
+}
+function myDeviceDocId(){ return DATA.deviceId + '_' + ((DATA.user && DATA.user.uid) || '').slice(0, 10); }
+function readDevices(snapDocs){ const list = []; snapDocs.forEach(d => list.push(Object.assign({ id: d.id }, d.data()))); return list; }
+async function registerDevice(){
+  DATA.deviceId = deviceIdHere();
+  const snap = await getDocs(collection(db, DEV_COL));
+  DATA.devices = readDevices(snap);
+  const mine = DATA.devices.find(d => d.id === myDeviceDocId());
+  if (mine && mine.revoke) return false;   // signed out from another device
+  const lb = deviceLabel(), now = Date.now();
+  const doc0 = { deviceId: DATA.deviceId, uid: DATA.user.uid, email: DATA.me, name: DATA.myName, label: lb.label, kind: lb.kind, last: now };
+  if (!mine) doc0.first = now;
+  await setDoc(doc(db, DEV_COL, myDeviceDocId()), doc0, { merge: true });
+  const i = DATA.devices.findIndex(d => d.id === myDeviceDocId());
+  const full = Object.assign({ id: myDeviceDocId(), nick: '', revoke: false }, mine || {}, doc0);
+  if (i >= 0) DATA.devices[i] = full; else DATA.devices.push(full);
+  // keep "last used" fresh while the page is open
+  const beat = () => { if (document.visibilityState === 'visible') updateDoc(doc(db, DEV_COL, myDeviceDocId()), { last: Date.now() }).catch(() => {}); };
+  setInterval(beat, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', beat);
+  return true;
+}
+async function forgetThisDevice(){
+  try { if (DATA.user && DATA.deviceId) await deleteDoc(doc(db, DEV_COL, myDeviceDocId())); } catch (e){}
+}
+window.__shopSignOut = () => signOut();
 
 // raw documents by collection, kept so saves can compare against what is stored
 const RAW = {};
@@ -195,7 +243,7 @@ export function signIn(){
     else console.error('sign-in failed', e);
   });
 }
-export function signOut(){ fbSignOut(auth).then(() => location.reload()); }
+export function signOut(){ forgetThisDevice().then(() => fbSignOut(auth)).then(() => location.reload()); }
 
 function waitForUser(){
   return new Promise(res => { const off = onAuthStateChanged(auth, u => { off(); res(u); }); });
@@ -220,6 +268,9 @@ export async function start(){
   if (DATA.me === OWNER_EMAIL) DATA.role = 'owner';
   else if (staff.indexOf(DATA.me) >= 0) DATA.role = 'helper';
   else { DATA.auth = 'denied'; return false; }
+  try {
+    if (!(await registerDevice())){ await forgetThisDevice(); await fbSignOut(auth); DATA.auth = 'login'; DATA.user = null; return false; }
+  } catch (e){ console.error('device register failed', e); }
   DATA.auth = 'in';
   buildAll();
   return true;
@@ -268,6 +319,15 @@ export function listen(appLogic){
       } finally { applying = false; }
     }, err => console.error('listen failed', k, err));
   });
+  onSnapshot(collection(db, DEV_COL), { includeMetadataChanges: false }, snap => {
+    const list = readDevices(snap);
+    const mine = list.find(d => d.id === myDeviceDocId());
+    if (mine && mine.revoke){ signOut(); return; }
+    DATA.devices = list;
+    if (snap.metadata.hasPendingWrites) return;
+    applying = true;
+    try { APP.setState({ devices: list }); } finally { applying = false; }
+  }, err => console.error('listen failed', 'devices', err));
 }
 
 // ---------- saving: compare the state before and after each change ----------
@@ -335,6 +395,16 @@ export function persist(prev, next){
     });
   }
   // renamed in the item window: stored as displayName, so the original name (and the old apps) keep working
+  if (prev.devices !== next.devices && next.devices){
+    const before = {}; (prev.devices || []).forEach(d => { before[d.id] = d; });
+    const after = {}; next.devices.forEach(d => { after[d.id] = d; });
+    Object.keys(after).forEach(id => {
+      const a = after[id], b = before[id];
+      if (b && ((a.nick || '') !== (b.nick || '') || !!a.revoke !== !!b.revoke))
+        q(() => updateDoc(doc(db, DEV_COL, id), { nick: a.nick || '', revoke: !!a.revoke }));
+    });
+    Object.keys(before).forEach(id => { if (!after[id] && id !== myDeviceDocId()) q(() => deleteDoc(doc(db, DEV_COL, id))); });
+  }
   if (prev.pnames !== next.pnames){
     Object.keys(next.pnames || {}).forEach(id => {
       if ((prev.pnames || {})[id] === next.pnames[id] || !_pmap[id]) return;

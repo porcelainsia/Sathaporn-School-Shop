@@ -51,6 +51,9 @@ live = re.sub(r"\(?st\.role\s*===\s*'owner'\s*\?\s*'Porcelain'\s*:\s*'สมใ�
 live = live.replace("'Porcelain'", "DATA.myName").replace("(isOwner ? DATA.myName : 'สมใจ')", "DATA.myName")
 live = sub_once(live, "var user = isOwner ? {name:DATA.myName, role:'เจ้าของระบบ', initial:'P'} : {name:'สมใจ', role:'ครูผู้ช่วย', initial:'ส'};",
   "var user = {name:DATA.myName, role: isOwner ? 'เจ้าของระบบ' : 'ครูผู้ช่วย', initial:(DATA.myName || '?').charAt(0).toUpperCase()};")
+live = sub_block(live, 'var SAMPLE_DEVICES = [', '\n];', 'var SAMPLE_DEVICES = DATA.devices;')
+live = sub_once(live, "var DEVICE_ME = '[อีเมลของคุณ]';", "var DEVICE_ME = DATA.me;")
+live = sub_once(live, "devices:SAMPLE_DEVICES, myDevice:'d-this',", "devices:DATA.devices, myDevice:DATA.deviceId,")
 for k in ['DATA.products', 'DATA.sales', 'DATA.receipts', 'DATA.batches', 'DATA.demand', 'DATA.names', 'DATA.rosters.slice()', 'DATA.dStart', 'DATA.staff', 'DATA.lastBackup', 'DATA.role']:
     assert k in live, k
 (root / 'js' / 'app-logic.js').write_text("import { DCLogic } from './runtime.js';\nimport { DATA } from './data.js';\n" + live, encoding='utf-8')
