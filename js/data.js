@@ -32,7 +32,7 @@ const C = {
   uProducts: P + 'uniform_products', uSales: P + 'uniform_transactions', uRestocks: P + 'uniform_restocks',
   sProducts: P + 'stationary_products', sSales: P + 'sales', sRestocks: P + 'stationary_restocks',
   batches: P + 'shop_batches', demand: P + 'shop_demand', closes: P + 'shop_closes', drawer: P + 'shop_drawer',
-  merges: P + 'shop_merges', meta: P + 'shop_meta'
+  merges: P + 'shop_merges', meta: P + 'shop_meta', adjusts: P + 'shop_adjust'
 };
 export const COLLECTIONS = C;
 export const IS_TEST = TEST;
@@ -63,7 +63,7 @@ export const DATA = {
   today: bangkokDate(), test: TEST,
   auth: 'login', role: 'none', me: '', myName: '', user: null,
   products: [], sales: [], receipts: [], batches: {}, demand: [], names: {}, rosters: [],
-  closes: [], dMoves: [], merges: [], dStart: { date: bangkokDate(), amt: 0 }, staff: [],
+  closes: [], dMoves: [], merges: [], adjusts: [], sorder: [], dStart: { date: bangkokDate(), amt: 0 }, staff: [],
   lastBackup: '', lastBackupAt: '', devices: [], deviceId: '',
   signIn, signOut
 };
@@ -232,6 +232,8 @@ function buildAll(){
   const set = (RAW[C.meta] || {}).settings || {};
   DATA.dStart = set.dStart || { date: DATA.today, amt: 0 };
   DATA.staff = set.staff || [];
+  DATA.sorder = set.sorder || [];
+  DATA.adjusts = Object.entries(RAW[C.adjusts] || {}).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
   DATA.lastBackup = set.lastBackup || ''; DATA.lastBackupAt = set.lastBackupAt || '';
 }
 
@@ -250,7 +252,7 @@ function waitForUser(){
 }
 
 // ---------- start ----------
-const LISTEN = ['uProducts', 'sProducts', 'uSales', 'sSales', 'uRestocks', 'sRestocks', 'batches', 'demand', 'closes', 'drawer', 'merges', 'meta'];
+const LISTEN = ['uProducts', 'sProducts', 'uSales', 'sSales', 'uRestocks', 'sRestocks', 'batches', 'demand', 'closes', 'drawer', 'merges', 'meta', 'adjusts'];
 
 export async function start(){
   const u = await waitForUser();
@@ -315,7 +317,7 @@ export function listen(appLogic){
       try {
         APP.setState({ sales: DATA.sales, stock, prices, receipts: DATA.receipts, batches: DATA.batches, demand: DATA.demand,
           closes: DATA.closes, dMoves: DATA.dMoves, merges: DATA.merges, names: Object.assign({}, s.names, DATA.names),
-          rosters: DATA.rosters, staff: DATA.staff, dStart: DATA.dStart });
+          rosters: DATA.rosters, staff: DATA.staff, dStart: DATA.dStart, adjusts: DATA.adjusts, sorder: DATA.sorder });
       } finally { applying = false; }
     }, err => console.error('listen failed', k, err));
   });
@@ -363,11 +365,14 @@ function byKey(list, key){ const m = new Map(); (list || []).forEach(x => m.set(
 export function persist(prev, next){
   if (applying || DATA.auth !== 'in') return;
   // a delivery added a uniform size the shop didn't have yet: create the product first
+  // (or the owner added an item by hand: a uniform size, or a stationery product)
   DATA.products.forEach(p => {
-    if (_pmap[p.id] || p.shop !== 'u' || !/^new_/.test(p.id)) return;
+    if (_pmap[p.id] || !/^s?new_/.test(p.id)) return;
     _pmap[p.id] = p;
-    q(() => setDoc(doc(db, C.uProducts, p.id), { category: p.cat || '', categoryLabel: p.name, size: p.size, price: Number(p.price) || 0,
+    if (p.shop === 'u') q(() => setDoc(doc(db, C.uProducts, p.id), { category: p.cat || '', categoryLabel: p.name, size: p.size, price: Number(p.price) || 0,
       remaining: 0, received: 0, createdAt: serverTimestamp() }));
+    else q(() => setDoc(doc(db, C.sProducts, p.id), { name: p.name, cat: p.grp || '', grp: p.grp || '', appCat: p.cat || 'write', icon: p.icon || '',
+      price: Number(p.price) || 0, remaining: 0, received: 0, order: 999, createdAt: serverTimestamp() }));
   });
   // sales
   if (prev.sales !== next.sales){
@@ -441,10 +446,11 @@ export function persist(prev, next){
   syncList(prev.closes, next.closes, C.closes, x => x.date + '_' + x.shop);
   syncList(prev.dMoves, next.dMoves, C.drawer, x => x.id);
   syncList(prev.merges, next.merges, C.merges, x => x.from);
+  syncList(prev.adjusts, next.adjusts, C.adjusts, x => x.id);
   if (prev.names !== next.names || prev.rosters !== next.rosters){
     q(() => setDoc(doc(db, C.meta, 'students'), { names: clean(next.names || {}), rosters: clean(next.rosters || []) }));
   }
-  const S = ['dStart', 'staff', 'lastBackup', 'lastBackupAt'];
+  const S = ['dStart', 'staff', 'lastBackup', 'lastBackupAt', 'sorder'];
   if (S.some(k => prev[k] !== next[k])){
     const o = {}; S.forEach(k => { if (next[k] !== undefined) o[k] = clean(next[k]); });
     q(() => setDoc(doc(db, C.meta, 'settings'), o, { merge: true }));

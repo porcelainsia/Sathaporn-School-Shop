@@ -54,6 +54,7 @@ live = sub_once(live, "var user = isOwner ? {name:DATA.myName, role:'เจ้�
 live = sub_block(live, 'var SAMPLE_DEVICES = [', '\n];', 'var SAMPLE_DEVICES = DATA.devices;')
 live = sub_once(live, "var DEVICE_ME = '[อีเมลของคุณ]';", "var DEVICE_ME = DATA.me;")
 live = sub_once(live, "devices:SAMPLE_DEVICES, myDevice:'d-this',", "devices:DATA.devices, myDevice:DATA.deviceId,")
+live = sub_once(live, "adjusts:[], sorder:[],", "adjusts:DATA.adjusts, sorder:DATA.sorder,")
 for k in ['DATA.products', 'DATA.sales', 'DATA.receipts', 'DATA.batches', 'DATA.demand', 'DATA.names', 'DATA.rosters.slice()', 'DATA.dStart', 'DATA.staff', 'DATA.lastBackup', 'DATA.role']:
     assert k in live, k
 (root / 'js' / 'app-logic.js').write_text("import { DCLogic } from './runtime.js';\nimport { DATA } from './data.js';\n" + live, encoding='utf-8')
