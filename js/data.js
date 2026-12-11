@@ -410,6 +410,14 @@ export function persist(prev, next){
     });
     Object.keys(before).forEach(id => { if (!after[id] && id !== myDeviceDocId()) q(() => deleteDoc(doc(db, DEV_COL, id))); });
   }
+  // stationery card text edited in the item window
+  if (prev.plabels !== next.plabels){
+    Object.keys(next.plabels || {}).forEach(id => {
+      const a = next.plabels[id], b = (prev.plabels || {})[id];
+      if ((b && b.short === a.short && b.sub === a.sub) || !_pmap[id] || _pmap[id].shop !== 's') return;
+      q(() => updateDoc(doc(db, C.sProducts, id), { short: a.short, sub: a.sub }));
+    });
+  }
   if (prev.pnames !== next.pnames){
     Object.keys(next.pnames || {}).forEach(id => {
       if ((prev.pnames || {})[id] === next.pnames[id] || !_pmap[id]) return;

@@ -1338,6 +1338,15 @@ export class Component extends DCLogic {
         saveName: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (!enOk) return;
           var pn = Object.assign({}, self.state.pnames||{}); enIds.forEach(function(id){ pn[id] = enNew; if (PMAP[id]) PMAP[id].name = enNew; });
           self.setState({pnames:pn, editName:null}); self.flash('เปลี่ยนชื่อเป็น '+enNew+' แล้ว'); }});
+      // stationery card text (short name and the line under it)
+      var cS = s.cardShort != null ? s.cardShort : (ep0.short||''), cSub = s.cardSub != null ? s.cardSub : (ep0.sub||''), cChanged = cS.trim() !== (ep0.short||'') || cSub.trim() !== (ep0.sub||'');
+      Object.assign(npe, {isS: ep0.shop === 's', short:cS, sub:cSub, prevName: cS.trim() || ep0.name, prevSub: cSub.trim(), prevHasSub: !!cSub.trim(),
+        cardBtnCls:'btn ghost sm'+(cChanged ? '' : ' dis'),
+        onShort:function(e){ self.setState({cardShort:e.target.value}); }, onSub:function(e){ self.setState({cardSub:e.target.value}); },
+        saveCard:function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (!cChanged) return;
+          var v = {short: cS.trim().slice(0,40), sub: cSub.trim().slice(0,60)}, pl = Object.assign({}, self.state.plabels||{}); pl[ep0.id] = v;
+          if (PMAP[ep0.id]){ PMAP[ep0.id].short = v.short; PMAP[ep0.id].sub = v.sub; }
+          self.setState({plabels:pl, cardShort:null, cardSub:null}); self.flash('บันทึกการ์ดแล้ว'); }});
       // physical count: set the stock to what is on the shelf, and keep a record of the change
       var cNow = s.stock[ep0.id]||0, cRaw = s.cntVal != null ? s.cntVal : '', cN = cRaw === '' ? null : Math.max(0, parseInt(cRaw,10)||0), cD = cN == null ? 0 : cN - cNow;
       var cLast = (s.adjusts||[]).filter(function(a){ return a.pid === ep0.id; }).sort(function(a,b){ return (b.date+b.at).localeCompare(a.date+a.at); })[0];
@@ -1451,7 +1460,7 @@ export class Component extends DCLogic {
       if (sf==='want') return !!DMD[p.id];
       return true; };
     var stTone = function(p){ return p.shop==='u' ? p.tone : p.cat; };
-    var openEditFor = function(p){ return function(){ self.setState({editName:null, cntVal:null, cntNote:'', editId:p.id, editPrice: s.prices[p.id] ? String(s.prices[p.id]) : '', editQty:'', editMemo:'', editDate:TODAY}); }; };
+    var openEditFor = function(p){ return function(){ self.setState({editName:null, cardShort:null, cardSub:null, cntVal:null, cntNote:'', editId:p.id, editPrice: s.prices[p.id] ? String(s.prices[p.id]) : '', editQty:'', editMemo:'', editDate:TODAY}); }; };
     var mgSrc = s.mgPick && PMAP[s.mgPick];
     var mgSame = function(a, b){ return a.shop === b.shop && (a.shop === 's' ? (a.grp ? a.grp === b.grp : a.cat === b.cat) : a.part === b.part); };
     var mgMark = function(p){ if (!mgSrc) return ''; if (p.id === mgSrc.id) return ' mgsrc'; return mgSame(p, mgSrc) ? ' mgsame' : ' mgfar'; };
@@ -1949,7 +1958,7 @@ export class Component extends DCLogic {
       dlDocFile: function(){ self.flash('เวอร์ชันจริงจะดาวน์โหลดไฟล์ต้นฉบับ'); }, rcEmpty: rcMode === 'item' ? rcItems.length === 0 : !(rcGroups.length && rcGroups[0].cards.length), rcItems: rcItems, rcIsItem: rcMode === 'item', rcNotItem: rcMode !== 'item', rcQ: s.rcQ||'', onRcQ: function(e){ self.setState({rcQ:e.target.value}); },
       bk: bk, fld: fld, dv: dv, so: so, np: np, meEmail: DEVICE_ME, bellAlerts: bellAlerts, help: help, B: {sCash:bn(money.sCash), uCash:bn(money.uCash), uTr:bn(money.uTr), uTot:bn(money.uTot), sTot:bn(money.sTot), dTotal:bn(dash.total), tTotal:bn(tally.total), sTotal:bn(sell.total), ePrice:bn(edit.price), eCost:bn(edit.cost), saleTotal:bn(sale.total), clsExp:bn(cls.exp)}, cls: cls, mvp: mvp, mg: mg, ne: npe, canEdit: isOwner, viewOnly: !isOwner, stockCols: stockCols, mergedRows: mergedRows, hasMerged: mergedRows.length > 0, mergedCount: mergedRows.length+' รายการ', stockSum: stockSum, stockTabs: stockTabs, edit: edit, imp2: imp2,
       editPrice: s.editPrice, editQty: s.editQty, editMemo: s.editMemo, editDate: s.editDate,
-      closeEdit: function(){ self.setState({editId:null, editName:null, cntVal:null, cntNote:''}); },
+      closeEdit: function(){ self.setState({editId:null, editName:null, cardShort:null, cardSub:null, cntVal:null, cntNote:''}); },
       onEditPrice: function(e){ self.setState({editPrice:e.target.value, editPriceAck:null}); },
       onEditQty: function(e){ self.setState({editQty:e.target.value, editQtyAck:null}); },
       editQtyMinus: function(){ var q = parseInt(self.state.editQty,10)||0; self.setState({editQty: q > 1 ? String(q-1) : '', editQtyAck:null}); },
