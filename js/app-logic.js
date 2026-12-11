@@ -18,7 +18,12 @@ var PMAP = {}; PRODUCTS.forEach(function(p){ PMAP[p.id] = p; });
 var ALLP = PRODUCTS;
 function baht2(n){ n = Math.round((Number(n)||0)*100)/100; return '฿'+(Math.round(n) === n ? n.toLocaleString('en-US') : n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})); }
 // The newest cost per piece for an item: from deliveries that carried a cost, or from store receipts (s.costs).
+function brandKey(c){ return c.code || c.desc || c.id; }
 function latestCost(s, pid){
+  var sk = s.shelf && s.shelf[pid];
+  if (sk){ var sb = null, known = false;
+    (s.costs||[]).forEach(function(c){ if (c.pid !== pid || brandKey(c) !== sk) return; known = true; if (c.cost && (!sb || c.date >= sb.date)) sb = c; });
+    if (sb) return sb.cost; if (known) return null; }
   var best = null;
   (s.receipts||[]).forEach(function(r){ var b = r.batch && s.batches && s.batches[r.batch]; if (b && b.voided) return; if (r.pid === pid && r.cost && (!best || r.date > best.date)) best = {date:r.date, cost:r.cost}; });
   (s.costs||[]).forEach(function(c){ if (c.pid === pid && c.cost && (!best || c.date >= best.date)) best = {date:c.date, cost:c.cost}; });
@@ -31,6 +36,9 @@ var RX_SAMPLE = {store:'Makro', date:'2026-10-22', no:'004912238871', total:508,
   {code:'897874', desc:'ควอนตั้ม ปากกาสเก็ต 116เวฟ สีน้ำเงิน 50+50', qty:2, packPrice:199, per:100},
   {code:'891153', desc:'เอโร่ ไม้บรรทัด PVC ใส ชนิดแข็ง 12 นิ้ว x 36', qty:1, packPrice:76, per:36},
   {code:'8850000112233', desc:'ดั๊บเบิ้ลเอ ปากกาเจล 0.5 สีน้ำเงิน แพ็ค 12', qty:1, packPrice:34, per:12}]};
+// Packs moved from the storeroom to the shelf, and which brand each item is sold as now.
+var SEED_PULLS = DATA.pulls;
+var SEED_SHELF = DATA.shelf;
 var RX_STORES = ['Makro',"Lotus's",'Big C','OfficeMate','B2S','7-Eleven'];
 function bn(v){ v = String(v == null ? '' : v); var u = v.charAt(0) === '฿'; return {n: u ? v.slice(1) : v, u: u}; }
 function itemLabel(id){ var p = PMAP[id]; return p.size ? p.name+' #'+p.size : p.name; }
@@ -249,7 +257,7 @@ export class Component extends DCLogic {
       importStep:0, fileChosen:false, termInput:'2/2569', effDate:TODAY, doneTerm:'', doneEff:'',
       staff:DATA.staff, newStaff:'',
       devices:DATA.devices, myDevice:DATA.deviceId, dvName:null, dvNameVal:'', dvOut:null,
-      adjusts:DATA.adjusts, sorder:DATA.sorder, npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
+      adjusts:DATA.adjusts, sorder:DATA.sorder, npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
       transferEmail:'', transferStep:0, toast:''
     };
   }
@@ -1665,21 +1673,61 @@ export class Component extends DCLogic {
         history: eh.map(function(r){ var bb = r.batch && s.batches[r.batch]; return {tags: docTags(bb, r.memo), d2: thD2(r.date), cls:'ihrow'+(bb && bb.voided ? ' void' : ''), open:function(){ if (r.batch) self.setState({rcvId:r.batch, rcvDoc:'memo', rcvPid:r.pid, rcvVoidAsk:false}); }, hasDoc: !!(bb && (bb.memo || bb.po)), qty:'+'+r.qty, date:thDate(r.date), memo:(r.memo||'ไม่ระบุเลขที่')+(r.batch && s.batches[r.batch] && s.batches[r.batch].voided ? ' (ยกเลิกแล้ว)' : '')}; }), noHistory: eh.length===0, giCls:'gico gi-'+stTone(ep)}, iconFlags(ep.icon, ep), sFlags(ep.icon, ep));
     }
     // brands bought for this item, from store receipts: cheapest first, with the profit at today's price
-    edit.brands = []; edit.hasBrands = false;
+    edit.brands = []; edit.hasBrands = false; edit.pullRows = [];
     if (edit.open){
-      var bMap = {}, bKeys = [], bPrice = s.prices[ep.id] || 0;
-      (s.costs||[]).forEach(function(c){ if (c.pid !== ep.id) return; var k = c.code || c.desc || c.store || c.id;
-        if (!bMap[k]){ bMap[k] = {k:k, last:c, n:0, ids:[]}; bKeys.push(k); } var g = bMap[k]; g.n++; g.ids.push(c.id); if (c.date > g.last.date) g.last = c; });
-      var bList = bKeys.map(function(k){ return bMap[k]; }).sort(function(a, b){ return a.last.cost - b.last.cost; });
-      edit.hasBrands = bList.length > 0; edit.brandsNote = bList.length > 1 ? 'เรียงจากทุนต่ำสุด กำไรคิดจากราคาขายตอนนี้ '+baht(bPrice) : 'กำไรคิดจากราคาขายตอนนี้ '+baht(bPrice);
-      edit.brands = bList.map(function(g, i){ var c = g.last, pf = bPrice - c.cost, pct = bPrice ? Math.round(pf / bPrice * 100) : 0, asking = s.brDel === g.k;
-        return {name: (c.desc || 'ไม่มีชื่อ').slice(0, 60), meta: [c.code ? 'รหัส '+c.code : '', c.store, thDate(c.date), g.n > 1 ? 'ซื้อ '+g.n+' ครั้ง' : ''].filter(Boolean).join(' · '),
-          cost: baht2(c.cost)+'/ชิ้น', pack: c.per > 1 ? baht2(c.packPrice)+' ÷ '+c.per+' ชิ้น' : '',
-          profit: bPrice ? (pf >= 0 ? 'กำไร '+baht2(pf)+' ('+pct+'%)' : 'ขาดทุน '+baht2(-pf)) : 'ยังไม่ตั้งราคาขาย', pCls: 'brp'+(pf < 0 ? ' bad' : ''),
-          best: bList.length > 1 && i === 0, delLabel: asking ? 'ลบจริง' : 'ลบ', delCls: 'btn quiet brdel'+(asking ? ' ask' : ''), delAria: 'ลบต้นทุนของ '+(c.desc || c.code || ''),
+      var bMap = {}, bKeys = [], bPrice = s.prices[ep.id] || 0, onKey = (s.shelf||{})[ep.id] || null, pDate = s.pullDate || TODAY;
+      var epBase = String(ep.short || ep.name || '').split(' · ')[0];
+      (s.costs||[]).forEach(function(c){ if (c.pid !== ep.id) return; var k = brandKey(c);
+        if (!bMap[k]){ bMap[k] = {k:k, last:null, any:c, n:0, ids:[], bought:0, label:''}; bKeys.push(k); }
+        var g = bMap[k]; g.ids.push(c.id); if (c.label && !g.label) g.label = c.label; if (c.code) g.code = c.code; if (c.desc && !g.desc) g.desc = c.desc;
+        if (c.cost){ g.n++; g.bought += Number(c.qty)||0; if (!g.last || c.date > g.last.date) g.last = c; } });
+      var myPulls = (s.pulls||[]).filter(function(u){ return u.pid === ep.id; }).sort(function(a, b){ return b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)); });
+      var bList = bKeys.map(function(k){ return bMap[k]; }).sort(function(a, b){ return (a.k === onKey ? -1 : 0) - (b.k === onKey ? -1 : 0) || (a.last ? a.last.cost : 1e9) - (b.last ? b.last.cost : 1e9); });
+      var cheapest = null; bList.forEach(function(g){ if (g.last && (!cheapest || g.last.cost < cheapest.last.cost)) cheapest = g; });
+      var setShelf = function(g, extra){ var st = self.state, sh = Object.assign({}, st.shelf||{}), pn = Object.assign({}, st.pnames||{}), pl = Object.assign({}, st.plabels||{});
+        sh[ep.id] = g.k;
+        var sub = (g.label || g.desc || '').slice(0, 40), nm = g.code ? epBase+' · '+g.code : epBase;
+        pl[ep.id] = {short: (PMAP[ep.id] && PMAP[ep.id].short) || epBase, sub: sub}; pn[ep.id] = nm;
+        if (PMAP[ep.id]){ PMAP[ep.id].short = pl[ep.id].short; PMAP[ep.id].sub = sub; PMAP[ep.id].name = nm; }
+        self.setState(Object.assign({shelf:sh, pnames:pn, plabels:pl, brDel:null}, extra||{})); };
+      edit.hasBrands = bList.length > 0; edit.pullDate = pDate;
+      edit.onPullDate = function(e){ self.setState({pullDate:e.target.value || null}); };
+      edit.brandsNote = 'การ์ดขายจะแสดงยี่ห้อที่วางขายอยู่ กำไรคิดจากราคาขายตอนนี้ '+baht(bPrice);
+      edit.brands = bList.map(function(g){ var c = g.last, on = g.k === onKey, pulled = 0, lastPull = null, asking = s.brDel === g.k;
+        myPulls.forEach(function(u){ if (u.key === g.k){ pulled += Number(u.packs)||0; if (!lastPull) lastPull = u; } });
+        var left = g.bought - pulled, pf = c ? bPrice - c.cost : 0, pct = c && bPrice ? Math.round(pf / bPrice * 100) : 0;
+        var store = g.bought ? 'ซื้อ '+g.bought+' แพ็ค · ขึ้นชั้นแล้ว '+pulled+' · '+(left > 0 ? 'เหลือในคลัง '+left+' แพ็ค' : 'คลังหมดแล้ว') : (pulled ? 'ขึ้นชั้นแล้ว '+pulled+' แพ็ค' : '');
+        return {name: g.label || (g.desc || 'ไม่มีชื่อ').slice(0, 60), full: g.label && g.desc && g.desc !== g.label ? g.desc.slice(0, 70) : '', hasFull: !!(g.label && g.desc && g.desc !== g.label),
+          meta: [g.code ? 'รหัส '+g.code : '', c && c.store, c ? 'ซื้อล่าสุด '+thDate(c.date) : 'ยังไม่มีราคาทุน'].filter(Boolean).join(' · '),
+          store: store, hasStore: !!store, storeCls: 'brst'+(g.bought && left <= 0 ? ' out' : ''), lastPull: lastPull ? 'ขึ้นชั้นล่าสุด '+thDate(lastPull.date) : '', hasLastPull: !!lastPull,
+          cost: c ? baht2(c.cost)+'/ชิ้น' : '—', pack: c && c.per > 1 ? baht2(c.packPrice)+' ÷ '+c.per+' ชิ้น' : '',
+          profit: !c ? 'ใส่ทุนได้จากใบเสร็จ' : (bPrice ? (pf >= 0 ? 'กำไร '+baht2(pf)+' ('+pct+'%)' : 'ขาดทุน '+baht2(-pf)) : 'ยังไม่ตั้งราคาขาย'), pCls: 'brp'+(!c ? ' mute' : (pf < 0 ? ' bad' : '')),
+          on: on, off: !on, rowCls: 'brrow'+(on ? ' on' : ''), best: bList.length > 1 && cheapest === g,
+          canPull: g.bought > 0, pullLabel: 'ขึ้นชั้น 1 แพ็ค', pullAria: 'หยิบ '+(g.label || g.code || '')+' จากคลังขึ้นชั้น 1 แพ็ค',
+          pull: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
+            var d = self.state.pullDate || TODAY, u = {id:'u'+Date.now().toString(36), pid:ep.id, key:g.k, code:g.code||'', date:d, packs:1};
+            setShelf(g, {pulls:[u].concat(self.state.pulls||[])});
+            self.flash('ขึ้นชั้น '+(g.label || g.code)+' 1 แพ็ค วันที่ '+thDate(d)+(left - 1 > 0 ? ' เหลือในคลัง '+(left-1)+' แพ็ค' : ' คลังหมดแล้ว')); },
+          sell: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } setShelf(g); self.flash('การ์ดแสดง '+(g.label || g.code || '')+' แล้ว'); },
+          delLabel: asking ? 'ลบจริง' : 'ลบ', delCls: 'btn quiet brdel'+(asking ? ' ask' : ''), delAria: 'ลบยี่ห้อ '+(g.label || g.desc || g.code || ''),
           del: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
             if (self.state.brDel !== g.k){ self.setState({brDel:g.k}); return; }
-            self.setState({costs:(self.state.costs||[]).filter(function(x){ return g.ids.indexOf(x.id) < 0; }), brDel:null}); self.flash('ลบต้นทุนแล้ว'); }}; });
+            var sh = Object.assign({}, self.state.shelf||{}); if (sh[ep.id] === g.k) delete sh[ep.id];
+            self.setState({costs:(self.state.costs||[]).filter(function(x){ return g.ids.indexOf(x.id) < 0; }), shelf:sh, brDel:null}); self.flash('ลบยี่ห้อแล้ว'); }}; });
+      edit.pullRows = myPulls.slice(0, 8).map(function(u){ var g = bMap[u.key];
+        return {date: thDate(u.date), name: g ? (g.label || g.code || g.desc) : (u.code || u.key), packs: '+'+u.packs+' แพ็ค',
+          undo: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } self.setState({pulls:(self.state.pulls||[]).filter(function(x){ return x.id !== u.id; })}); self.flash('ลบรายการขึ้นชั้นแล้ว'); }}; });
+      edit.hasPulls = edit.pullRows.length > 0;
+      // add a brand by hand (one already on the shelf from an older purchase, without a receipt)
+      var bc = (s.brCode||'').trim(), bl = (s.brLabel||'').replace(/\s+/g,' ').trim(), bcost = Number(s.brCost)||0, bDup = bc && bMap[bc];
+      edit.brAdd = !!s.brAdd; edit.brAddOff = !s.brAdd; edit.brCode = s.brCode||''; edit.brLabel = s.brLabel||''; edit.brCost = s.brCost||'';
+      edit.brOk = !!(bl && !bDup); edit.brGoCls = 'btn sm'+(bl && !bDup ? '' : ' dis'); edit.brWarn = bDup ? 'มีรหัสนี้อยู่แล้ว' : ''; edit.hasBrWarn = !!bDup;
+      edit.brOpen = function(){ self.setState({brAdd:true, brCode:'', brLabel:'', brCost:''}); }; edit.brClose = function(){ self.setState({brAdd:false}); };
+      edit.onBrCode = function(e){ self.setState({brCode:e.target.value}); }; edit.onBrLabel = function(e){ self.setState({brLabel:e.target.value}); }; edit.onBrCost = function(e){ self.setState({brCost:e.target.value}); };
+      edit.brGo = function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (!bl || bDup){ self.flash(bDup ? 'มีรหัสนี้อยู่แล้ว' : 'ใส่ชื่อยี่ห้อ'); return; }
+        var rec = {id:'k'+Date.now().toString(36), pid:ep.id, date:TODAY, cost: bcost > 0 ? Math.round(bcost*100)/100 : null, store:'', code:bc, label:bl, desc:bl, per:1, packPrice: bcost > 0 ? bcost : 0, qty:0, no:''};
+        var g = {k: brandKey(rec), code: bc, label: bl, desc: bl};
+        self.setState({costs:[rec].concat(self.state.costs||[]), brAdd:false}); setShelf(g); self.flash('เพิ่ม '+bl+' และตั้งเป็นยี่ห้อที่วางขายแล้ว'); };
     }
     // import dialog
     var lines0 = s.impLines || [];
@@ -2058,7 +2106,7 @@ export class Component extends DCLogic {
       closeRcv: function(){ self.setState({rcvId:null, rcvPid:null, rcvVoidAsk:false}); },
       openDocFile: function(){ self.flash('เวอร์ชันจริงจะเปิดไฟล์ PDF ต้นฉบับในแท็บใหม่'); },
       dlDocFile: function(){ self.flash('เวอร์ชันจริงจะดาวน์โหลดไฟล์ต้นฉบับ'); }, rcEmpty: rcMode === 'item' ? rcItems.length === 0 : !(rcGroups.length && rcGroups[0].cards.length), rcItems: rcItems, rcIsItem: rcMode === 'item', rcNotItem: rcMode !== 'item', rcQ: s.rcQ||'', onRcQ: function(e){ self.setState({rcQ:e.target.value}); },
-      bk: bk, fld: fld, dv: dv, so: so, np: np, rx: rx, meEmail: DEVICE_ME, bellAlerts: bellAlerts, help: help, B: {sCash:bn(money.sCash), uCash:bn(money.uCash), uTr:bn(money.uTr), uTot:bn(money.uTot), sTot:bn(money.sTot), dTotal:bn(dash.total), tTotal:bn(tally.total), sTotal:bn(sell.total), ePrice:bn(edit.price), eCost:bn(edit.cost), saleTotal:bn(sale.total), clsExp:bn(cls.exp)}, cls: cls, mvp: mvp, mg: mg, ne: npe, canEdit: isOwner, viewOnly: !isOwner, stockCols: stockCols, mergedRows: mergedRows, hasMerged: mergedRows.length > 0, mergedCount: mergedRows.length+' รายการ', stockSum: stockSum, stockTabs: stockTabs, edit: edit, imp2: imp2,
+      bk: bk, fld: fld, dv: dv, so: so, np: np, rx: rx, meEmail: DEVICE_ME, bellAlerts: bellAlerts, help: help, B: {sCash:bn(money.sCash), uCash:bn(money.uCash), uTr:bn(money.uTr), uTot:bn(money.uTot), sTot:bn(money.sTot), dTotal:bn(dash.total), tTotal:bn(tally.total), sTotal:bn(sell.total), ePrice:bn(edit.price), eCost:bn(edit.cost), saleTotal:bn(sale.total), clsExp:bn(cls.exp)}, cls: cls, mvp: mvp, mg: mg, ne: npe, canEdit: isOwner, viewOnly: !isOwner, stockCols: stockCols, mergedRows: mergedRows, hasMerged: mergedRows.length > 0, mergedCount: mergedRows.length+' รายการ', stockSum: stockSum, stockTabs: stockTabs, edit: edit, isOwnerOrBrands: !!(edit.open && PMAP[s.editId] && PMAP[s.editId].shop === 's' && (isOwner || edit.hasBrands)), imp2: imp2,
       editPrice: s.editPrice, editQty: s.editQty, editMemo: s.editMemo, editDate: s.editDate,
       closeEdit: function(){ self.setState({editId:null, editName:null, cardShort:null, cardSub:null, cntVal:null, cntNote:''}); },
       onEditPrice: function(e){ self.setState({editPrice:e.target.value, editPriceAck:null}); },

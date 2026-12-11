@@ -32,7 +32,7 @@ const C = {
   uProducts: P + 'uniform_products', uSales: P + 'uniform_transactions', uRestocks: P + 'uniform_restocks',
   sProducts: P + 'stationary_products', sSales: P + 'sales', sRestocks: P + 'stationary_restocks',
   batches: P + 'shop_batches', demand: P + 'shop_demand', closes: P + 'shop_closes', drawer: P + 'shop_drawer',
-  merges: P + 'shop_merges', meta: P + 'shop_meta', adjusts: P + 'shop_adjust', costs: P + 'shop_costs'
+  merges: P + 'shop_merges', meta: P + 'shop_meta', adjusts: P + 'shop_adjust', costs: P + 'shop_costs', pulls: P + 'shop_pulls'
 };
 export const COLLECTIONS = C;
 export const IS_TEST = TEST;
@@ -63,7 +63,7 @@ export const DATA = {
   today: bangkokDate(), test: TEST,
   auth: 'login', role: 'none', me: '', myName: '', user: null,
   products: [], sales: [], receipts: [], batches: {}, demand: [], names: {}, rosters: [],
-  closes: [], dMoves: [], merges: [], adjusts: [], costs: [], sorder: [], dStart: { date: bangkokDate(), amt: 0 }, staff: [],
+  closes: [], dMoves: [], merges: [], adjusts: [], costs: [], pulls: [], shelf: {}, sorder: [], dStart: { date: bangkokDate(), amt: 0 }, staff: [],
   lastBackup: '', lastBackupAt: '', devices: [], deviceId: '',
   signIn, signOut
 };
@@ -235,6 +235,9 @@ function buildAll(){
   DATA.sorder = set.sorder || [];
   // what each item cost per piece, read from store receipts (Makro and others), newest first
   DATA.costs = Object.entries(RAW[C.costs] || {}).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.date + (b.at || '')).localeCompare(a.date + (a.at || '')));
+  // packs moved from the storeroom to the shelf, and the brand each item is sold as now
+  DATA.pulls = Object.entries(RAW[C.pulls] || {}).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => b.date.localeCompare(a.date));
+  DATA.shelf = set.shelf || {};
   DATA.adjusts = Object.entries(RAW[C.adjusts] || {}).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
   DATA.lastBackup = set.lastBackup || ''; DATA.lastBackupAt = set.lastBackupAt || '';
 }
@@ -254,7 +257,7 @@ function waitForUser(){
 }
 
 // ---------- start ----------
-const LISTEN = ['uProducts', 'sProducts', 'uSales', 'sSales', 'uRestocks', 'sRestocks', 'batches', 'demand', 'closes', 'drawer', 'merges', 'meta', 'adjusts', 'costs'];
+const LISTEN = ['uProducts', 'sProducts', 'uSales', 'sSales', 'uRestocks', 'sRestocks', 'batches', 'demand', 'closes', 'drawer', 'merges', 'meta', 'adjusts', 'costs', 'pulls'];
 
 export async function start(){
   const u = await waitForUser();
@@ -285,7 +288,7 @@ export async function start(){
 async function seedTestCopy(){
   const have = await getDocs(collection(db, C.uProducts));
   if (!have.empty) return;
-  const pairs = [['uniform_products', C.uProducts], ['stationary_products', C.sProducts], ['shop_meta', C.meta], ['shop_costs', C.costs]];
+  const pairs = [['uniform_products', C.uProducts], ['stationary_products', C.sProducts], ['shop_meta', C.meta], ['shop_costs', C.costs], ['shop_pulls', C.pulls]];
   for (const [from, to] of pairs){
     const snap = await getDocs(collection(db, from));
     let b = writeBatch(db), n = 0;
@@ -319,7 +322,7 @@ export function listen(appLogic){
       try {
         APP.setState({ sales: DATA.sales, stock, prices, receipts: DATA.receipts, batches: DATA.batches, demand: DATA.demand,
           closes: DATA.closes, dMoves: DATA.dMoves, merges: DATA.merges, names: Object.assign({}, s.names, DATA.names),
-          rosters: DATA.rosters, staff: DATA.staff, dStart: DATA.dStart, adjusts: DATA.adjusts, costs: DATA.costs, sorder: DATA.sorder });
+          rosters: DATA.rosters, staff: DATA.staff, dStart: DATA.dStart, adjusts: DATA.adjusts, costs: DATA.costs, pulls: DATA.pulls, shelf: DATA.shelf, sorder: DATA.sorder });
       } finally { applying = false; }
     }, err => console.error('listen failed', k, err));
   });
@@ -458,13 +461,16 @@ export function persist(prev, next){
   syncList(prev.merges, next.merges, C.merges, x => x.from);
   syncList(prev.adjusts, next.adjusts, C.adjusts, x => x.id);
   syncList(prev.costs, next.costs, C.costs, x => x.id);
+  syncList(prev.pulls, next.pulls, C.pulls, x => x.id);
   if (prev.names !== next.names || prev.rosters !== next.rosters){
     q(() => setDoc(doc(db, C.meta, 'students'), { names: clean(next.names || {}), rosters: clean(next.rosters || []) }));
   }
-  const S = ['dStart', 'staff', 'lastBackup', 'lastBackupAt', 'sorder'];
+  const S = ['dStart', 'staff', 'lastBackup', 'lastBackupAt', 'sorder', 'shelf'];
   if (S.some(k => prev[k] !== next[k])){
     const o = {}; S.forEach(k => { if (next[k] !== undefined) o[k] = clean(next[k]); });
     q(() => setDoc(doc(db, C.meta, 'settings'), o, { merge: true }));
+    // a merge keeps old keys inside a map, so write the shelf map whole (a removed item must go)
+    if (prev.shelf !== next.shelf) q(() => updateDoc(doc(db, C.meta, 'settings'), { shelf: clean(next.shelf || {}) }));
   }
 }
 function syncMap(a, b, col){

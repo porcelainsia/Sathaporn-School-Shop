@@ -56,6 +56,8 @@ live = sub_once(live, "var DEVICE_ME = '[อีเมลของคุณ]';", 
 live = sub_once(live, "devices:SAMPLE_DEVICES, myDevice:'d-this',", "devices:DATA.devices, myDevice:DATA.deviceId,")
 live = sub_once(live, "adjusts:[], sorder:[],", "adjusts:DATA.adjusts, sorder:DATA.sorder,")
 live = sub_block(live, 'var SEED_COSTS = [', '\n];', 'var SEED_COSTS = DATA.costs;')
+live = sub_block(live, 'var SEED_PULLS = [', '\n];', 'var SEED_PULLS = DATA.pulls;')
+live = sub_once(live, "var SEED_SHELF = {st_pen:'172541', st_ruler:'891153', st_pencil:'8851907261979'};", 'var SEED_SHELF = DATA.shelf;')
 for k in ['DATA.products', 'DATA.sales', 'DATA.receipts', 'DATA.batches', 'DATA.demand', 'DATA.names', 'DATA.rosters.slice()', 'DATA.dStart', 'DATA.staff', 'DATA.lastBackup', 'DATA.role']:
     assert k in live, k
 (root / 'js' / 'app-logic.js').write_text("import { DCLogic } from './runtime.js';\nimport { DATA } from './data.js';\n" + live, encoding='utf-8')
