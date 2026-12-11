@@ -75,6 +75,7 @@ function typeFor(kind, name, path){
   if (!DOC_EXT.test(name)) return '';
   const po = /purchase order/.test(p) || /สถพ\s*สซ|\bpo\b/i.test(name);
   const memo = /memo|บันทึก/.test(p) || /สถพ\s*[ซบ]\s/.test(name);
+  if (kind === 'receipt') return /\.(pdf|jpe?g|png|webp)$/i.test(name) && (/receipt|ใบเสร็จ|ใบกำกับ|makro|แม็คโคร|lotus|big\s*c/i.test(p + ' ' + name)) ? 'receipt' : '';
   if (kind === 'po') return po ? 'po' : '';
   if (kind === 'memo') return memo && !/สถพ\s*สซ/.test(name) ? 'memo' : '';
   return po ? 'po' : (memo ? 'memo' : '');

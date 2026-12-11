@@ -16,6 +16,22 @@ function S(id, cat, icon, name, price, stock, grp, short, sub, sg, lv){ return {
 function sFlags(k, p){ return {iPencil:k==='pencil', iPen:k==='pen', iEraser:k==='eraser', iBook:k==='book', iPaper:k==='paper', iRuler:k==='ruler', iGlue:k==='glue', iScissors:k==='scissors', iColor:k==='color', icoM: icoStyle(p ? icoKey(p) : k)}; }
 var PMAP = {}; PRODUCTS.forEach(function(p){ PMAP[p.id] = p; });
 var ALLP = PRODUCTS;
+function baht2(n){ n = Math.round((Number(n)||0)*100)/100; return '฿'+(Math.round(n) === n ? n.toLocaleString('en-US') : n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})); }
+// The newest cost per piece for an item: from deliveries that carried a cost, or from store receipts (s.costs).
+function latestCost(s, pid){
+  var best = null;
+  (s.receipts||[]).forEach(function(r){ var b = r.batch && s.batches && s.batches[r.batch]; if (b && b.voided) return; if (r.pid === pid && r.cost && (!best || r.date > best.date)) best = {date:r.date, cost:r.cost}; });
+  (s.costs||[]).forEach(function(c){ if (c.pid === pid && c.cost && (!best || c.date >= best.date)) best = {date:c.date, cost:c.cost}; });
+  return best ? best.cost : null;
+}
+// Store receipts already recorded: one row per item line, cost = pack price ÷ pieces per pack.
+var SEED_COSTS = DATA.costs;
+// What the receipt reader returns for a photo, shown in the prototype (the real app reads the file).
+var RX_SAMPLE = {store:'Makro', date:'2026-10-22', no:'004912238871', total:508, fileName:'Makro 22-10.jpg', lines:[
+  {code:'897874', desc:'ควอนตั้ม ปากกาสเก็ต 116เวฟ สีน้ำเงิน 50+50', qty:2, packPrice:199, per:100},
+  {code:'891153', desc:'เอโร่ ไม้บรรทัด PVC ใส ชนิดแข็ง 12 นิ้ว x 36', qty:1, packPrice:76, per:36},
+  {code:'8850000112233', desc:'ดั๊บเบิ้ลเอ ปากกาเจล 0.5 สีน้ำเงิน แพ็ค 12', qty:1, packPrice:34, per:12}]};
+var RX_STORES = ['Makro',"Lotus's",'Big C','OfficeMate','B2S','7-Eleven'];
 function bn(v){ v = String(v == null ? '' : v); var u = v.charAt(0) === '฿'; return {n: u ? v.slice(1) : v, u: u}; }
 function itemLabel(id){ var p = PMAP[id]; return p.size ? p.name+' #'+p.size : p.name; }
 
@@ -233,7 +249,7 @@ export class Component extends DCLogic {
       importStep:0, fileChosen:false, termInput:'2/2569', effDate:TODAY, doneTerm:'', doneEff:'',
       staff:DATA.staff, newStaff:'',
       devices:DATA.devices, myDevice:DATA.deviceId, dvName:null, dvNameVal:'', dvOut:null,
-      adjusts:DATA.adjusts, sorder:DATA.sorder, npOpen:false, soGrp:null,
+      adjusts:DATA.adjusts, sorder:DATA.sorder, npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
       transferEmail:'', transferStep:0, toast:''
     };
   }
@@ -681,6 +697,75 @@ export class Component extends DCLogic {
           var u = {stock:sk, prices:pr, npOpen:false};
           if (nQty > 0) u.receipts = (st.receipts||[]).concat([{date:TODAY, pid:id, label:itemLabel(id), qty:nQty, memo:'', cost:null}]);
           self.setState(u); self.okFlash('เพิ่มสินค้าแล้ว', itemLabel(id), '', null, nQty > 0 ? 'มีอยู่ '+nQty+' ชิ้น ราคา '+baht(nPrice) : 'ราคา '+baht(nPrice)+' ยังไม่มีของ'); }};
+    }
+    // store receipts (Makro and others): read a photo or PDF, check each line, save the cost (and the stock, if wanted)
+    var rxMatch = function(code){ code = String(code||'').trim(); if (!code) return '';
+      var hit = (s.costs||[]).filter(function(c){ return c.code === code && PMAP[c.pid] && !PMAP[c.pid].mergedInto; })[0]; if (hit) return hit.pid;
+      var hp = ALLP.filter(function(p){ return p.shop === 's' && !p.mergedInto && PMAP[p.id] && [p.name, p.sub, p.displayName, itemLabel(p.id)].join(' ').indexOf(code) >= 0; })[0];
+      return hp ? hp.id : ''; };
+    var rxLoad = function(doc){ var lines = (doc.lines||[]).map(function(l){ var pid = rxMatch(l.code); return {code:l.code||'', desc:l.desc||'', qty:String(l.qty||1), packPrice:String(l.packPrice||''), per:String(l.per||1), pid:pid, on:true, auto:!!pid}; });
+      self.setState({rxOpen:true, rxDupAck:false, rxDoc:{store:doc.store||'', date:doc.date||TODAY, no:doc.no||'', total:doc.total||0, fileName:doc.fileName||'', how:doc.how||''}, rxLines:lines});
+      var miss = lines.filter(function(l){ return !l.pid; }).length;
+      self.flash('อ่านได้ '+lines.length+' รายการ'+(miss ? ' เลือกสินค้าให้ '+miss+' รายการ' : '')+' ตรวจราคาและจำนวนชิ้นต่อแพ็คก่อนบันทึก'); };
+    var rx = {open:false, rows:[], stores:RX_STORES.map(function(x){ return {v:x}; }), modes:[],
+      openBtn:function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } self.setState({rxOpen:true, rxDoc:self.state.rxDoc || {store:'Makro', date:TODAY, no:'', total:0}, rxLines:self.state.rxLines || [], rxDupAck:false}); }};
+    if (s.rxOpen){
+      var rxd = s.rxDoc || {store:'', date:TODAY, no:'', total:0}, rxl = s.rxLines || [];
+      var setRx = function(ix, patch){ var arr = (self.state.rxLines||[]).slice(); arr[ix] = Object.assign({}, arr[ix], patch); self.setState({rxLines:arr, rxDupAck:false}); };
+      var setDoc = function(patch){ self.setState({rxDoc:Object.assign({}, self.state.rxDoc||{}, patch), rxDupAck:false}); };
+      var sOpts = ALLP.filter(function(p){ return p.shop === 's' && !p.mergedInto && PMAP[p.id]; });
+      var rxSum = 0, rxOk = 0, rxBad = 0, rxNoPick = 0;
+      var rows = rxl.map(function(l, ix){
+        var q = Math.max(0, Number(l.qty)||0), pp = Math.max(0, Number(l.packPrice)||0), per = Math.max(0, parseInt(l.per,10)||0), unit = per ? pp / per : 0;
+        var pr = l.pid ? (s.prices[l.pid]||0) : 0, pf = pr - unit, valid = !!(l.pid && q > 0 && pp > 0 && per > 0);
+        if (l.on){ rxSum += q*pp; if (valid) rxOk++; else if (!l.pid) rxNoPick++; else rxBad++; }
+        var old = l.pid ? latestCost(s, l.pid) : null;
+        return {chk: l.on ? 'true' : null, cls:'rxrow'+(l.on ? '' : ' off')+(l.on && !valid ? ' warn' : ''), code:l.code, desc:l.desc, qty:l.qty, pp:l.packPrice, per:l.per,
+          idc:'rxc'+ix, idd:'rxd'+ix, idp:'rxp'+ix, idq:'rxq'+ix, idpp:'rxpp'+ix, idper:'rxper'+ix,
+          opts:[{v:'', label:'— เลือกสินค้าในร้าน —', sel: l.pid ? null : 'true'}].concat(sOpts.map(function(p){ return {v:p.id, label:itemLabel(p.id), sel: p.id === l.pid ? 'true' : null}; })),
+          unit: per && pp ? baht2(unit)+'/ชิ้น' : '—', pieces: q && per ? (q*per)+' ชิ้น' : '',
+          profit: !l.pid ? 'ยังไม่ได้เลือกสินค้า' : (!(per && pp) ? 'ใส่ราคาแพ็คและจำนวนชิ้น' : (pr ? (pf >= 0 ? 'กำไร '+baht2(pf)+'/ชิ้น ที่ราคา '+baht(pr) : 'ขาดทุน '+baht2(-pf)+'/ชิ้น ที่ราคา '+baht(pr)) : 'ยังไม่ตั้งราคาขาย')),
+          pCls:'rxpf'+(!l.pid || !(per && pp) ? ' mute' : (pf < 0 ? ' bad' : '')),
+          was: old && unit && Math.abs(old - unit) >= 0.01 ? 'ทุนเดิม '+baht2(old) : '', hasWas: !!(old && unit && Math.abs(old - unit) >= 0.01),
+          autoTag: l.auto && l.pid, toggle:function(){ setRx(ix, {on:!self.state.rxLines[ix].on}); },
+          onCode:function(e){ var v = e.target.value; var patch = {code:v}; if (!self.state.rxLines[ix].pid){ var m = rxMatch(v); if (m){ patch.pid = m; patch.auto = true; } } setRx(ix, patch); },
+          onDesc:function(e){ setRx(ix, {desc:e.target.value}); }, onPick:function(e){ setRx(ix, {pid:e.target.value, auto:false}); },
+          onQty:function(e){ setRx(ix, {qty:e.target.value}); }, onPP:function(e){ setRx(ix, {packPrice:e.target.value}); }, onPer:function(e){ setRx(ix, {per:e.target.value}); },
+          remove:function(){ var arr = (self.state.rxLines||[]).slice(); arr.splice(ix, 1); self.setState({rxLines:arr}); }};
+      });
+      var dupNo = rxd.no && (s.costs||[]).some(function(c){ return c.no && c.no === String(rxd.no).trim(); });
+      var totOff = rxd.total && rxl.length && Math.abs(rxd.total - rxSum) > 1;
+      var rxGo = rxOk > 0 && rxNoPick === 0 && rxBad === 0 && rxd.store && rxd.date;
+      var stockMode = s.rxMode === 'stock';
+      rx = Object.assign(rx, {open:true, rows:rows, has: rows.length > 0, none: rows.length === 0, store:rxd.store, date:rxd.date, no:rxd.no,
+        src: rxd.fileName ? 'อ่านจาก '+rxd.fileName+(rxd.how === 'photo' || rxd.how === 'scan' ? ' (อ่านจากรูป ตรวจตัวเลขทุกช่อง)' : '') : '', hasSrc: !!rxd.fileName,
+        sum: baht2(rxSum), totText: rxd.total ? 'ยอดในใบเสร็จ '+baht2(rxd.total) : '', hasTot: !!rxd.total, totWarn: !!totOff,
+        totWarnText: 'รวมรายการที่เลือก '+baht2(rxSum)+' ไม่ตรงกับยอดในใบเสร็จ '+baht2(rxd.total)+' (ใบเสร็จอาจมีหลายหน้า หรืออ่านตัวเลขผิด)',
+        dup: !!dupNo, dupText: 'ใบเสร็จเลขที่ '+rxd.no+' บันทึกไปแล้ว ถ้าตั้งใจบันทึกซ้ำ กดบันทึกอีกครั้ง',
+        modes: [['cost','บันทึกต้นทุนอย่างเดียว'],['stock','รับเข้าสต็อกด้วย']].map(function(o){ return {label:o[1], cls:'segb'+((s.rxMode||'cost') === o[0] ? ' on' : ''), pick:function(){ self.setState({rxMode:o[0]}); }}; }),
+        modeNote: stockMode ? 'เพิ่มสต็อกตามจำนวนชิ้น (แพ็ค × ชิ้นต่อแพ็ค) และบันทึกเป็นการรับเข้าวันที่ในใบเสร็จ' : 'ไม่เปลี่ยนจำนวนสต็อก ใช้กับของที่รับเข้าหรือนับไปแล้ว',
+        warn: rxNoPick ? 'เลือกสินค้าในร้านให้ครบ '+rxNoPick+' รายการ (หรือเอาเครื่องหมายถูกออก)' : (rxBad ? 'ใส่จำนวนแพ็ค ราคาแพ็ค และชิ้นต่อแพ็คให้ครบ' : ''), hasWarn: !!(rxNoPick || rxBad),
+        goLabel: rxOk ? 'บันทึก '+rxOk+' รายการ' : 'บันทึก', goCls:'btn'+(rxGo ? '' : ' dis'),
+        onStore:function(e){ setDoc({store:e.target.value}); }, onDate:function(e){ setDoc({date:e.target.value}); }, onNo:function(e){ setDoc({no:e.target.value}); },
+        close:function(){ self.setState({rxOpen:false}); },
+        clear:function(){ self.setState({rxDoc:{store:'Makro', date:TODAY, no:'', total:0}, rxLines:[], rxDupAck:false}); },
+        add:function(){ self.setState({rxLines:(self.state.rxLines||[]).concat([{code:'', desc:'', qty:'1', packPrice:'', per:'1', pid:'', on:true}])}); },
+        read:function(){ var rd = typeof window !== 'undefined' && window.__shopRead;
+          if (!rd){ rxLoad(RX_SAMPLE); return; }
+          rd('receipt', {}).then(function(doc){ if (doc) rxLoad(doc); }, function(err){ self.flash(err && err.message ? err.message : 'อ่านใบเสร็จไม่สำเร็จ'); }); },
+        go:function(){ if (!rxGo){ self.flash(rx.warn || (rxd.store ? 'ยังไม่มีรายการให้บันทึก' : 'ใส่ชื่อร้าน')); return; }
+          if (dupNo && !self.state.rxDupAck){ self.setState({rxDupAck:true}); self.flash(rx.dupText); return; }
+          var st = self.state, sk = Object.assign({}, st.stock), add = [], rc = [], pcs = 0, n = 0, stamp = Date.now().toString(36);
+          var memo = (rxd.store + (rxd.no ? ' '+String(rxd.no).trim() : '')).trim();
+          (st.rxLines||[]).forEach(function(l, ix){ var q = Number(l.qty)||0, pp = Number(l.packPrice)||0, per = parseInt(l.per,10)||0;
+            if (!l.on || !l.pid || !(q > 0 && pp > 0 && per > 0)) return;
+            var unit = Math.round(pp / per * 100) / 100; n++;
+            add.push({id:'k'+stamp+'_'+ix, pid:l.pid, date:rxd.date, cost:unit, store:rxd.store, code:String(l.code||'').trim(), desc:String(l.desc||'').replace(/\s+/g,' ').trim(), per:per, packPrice:pp, qty:q, no:String(rxd.no||'').trim()});
+            if (stockMode){ var k = Math.round(q*per); sk[l.pid] = (sk[l.pid]||0) + k; pcs += k; rc.push({date:rxd.date, pid:l.pid, label:itemLabel(l.pid), qty:k, memo:memo, cost:unit}); } });
+          var u = {costs: add.concat(st.costs||[]), rxOpen:false, rxDoc:null, rxLines:null, rxDupAck:false};
+          if (stockMode){ u.stock = sk; u.receipts = rc.concat(st.receipts||[]); }
+          self.setState(u);
+          self.okFlash('บันทึกต้นทุนแล้ว', rxd.store+(rxd.no ? ' เลขที่ '+rxd.no : ''), '', null, n+' รายการ'+(stockMode ? ' รับเข้า '+pcs+' ชิ้น' : ' ไม่เปลี่ยนสต็อก')); }});
     }
     var cls = {open:false, notes:[], coins:[], chips:[], parts:[], moves:[]};
     if (s.clsShop){
@@ -1563,7 +1648,7 @@ export class Component extends DCLogic {
     if (s.editId && PMAP[s.editId]){
       var ep = PMAP[s.editId];
       var eh = s.receipts.filter(function(r){ return r.pid===ep.id; });
-      var ec = eh.filter(function(r){ return r.cost; })[0];
+      var ecv = latestCost(s, ep.id);
       var edWho = (s.demand||[]).some(function(d){ return d.pid===ep.id && live(d) && withWho(d); });
       var edPast = (s.demand||[]).filter(function(d){ return d.pid===ep.id && !dmdOpen(d); }).length, edm = DMD[ep.id], edl = (s.demand||[]).filter(function(d){ return d.pid===ep.id && dmdOpen(d); }).sort(function(a,b){ return (b.date+b.time).localeCompare(a.date+a.time); });
       var esg = sugg(ep.id);
@@ -1576,8 +1661,25 @@ export class Component extends DCLogic {
         askPast: edPast ? 'ก่อนรับเข้าครั้งล่าสุดเคยถูกถามหาอีก '+edPast+' ครั้ง' : '', hasAskPast: edPast > 0,
         wantText: (edm ? 'ลูกค้าถามหา '+edm.n+' ครั้ง'+sinceLabel(ep.id)+': ได้ไซส์อื่นแทน '+edm.sub+', ไม่ได้ซื้อ '+edm.lost : 'ยังไม่มีคนถามหาตั้งแต่รับเข้าครั้งล่าสุด')+(edPast ? ' (ก่อนรับเข้าครั้งนั้นเคยถามหา '+edPast+' ครั้ง)' : ''),
         pastWant: (s.demand||[]).filter(function(d){ return d.pid===ep.id && !dmdOpen(d); }).length,
-        wantRows: edl.map(function(d){ return {date:thD2(d.date)+' '+d.time, text: d.got ? 'ได้ '+itemLabel(d.got)+' แทน' : 'ไม่ได้ซื้อของ'}; }), title:itemLabel(ep.id), sub:(ep.shop==='u'?'เครื่องแบบ':'เครื่องเขียน'), stock:s.stock[ep.id], price: s.prices[ep.id] ? baht(s.prices[ep.id]) : 'ยังไม่ตั้ง', cost: ec ? baht(ec.cost) : '—',
+        wantRows: edl.map(function(d){ return {date:thD2(d.date)+' '+d.time, text: d.got ? 'ได้ '+itemLabel(d.got)+' แทน' : 'ไม่ได้ซื้อของ'}; }), title:itemLabel(ep.id), sub:(ep.shop==='u'?'เครื่องแบบ':'เครื่องเขียน'), stock:s.stock[ep.id], price: s.prices[ep.id] ? baht(s.prices[ep.id]) : 'ยังไม่ตั้ง', cost: ecv ? baht2(ecv) : '—',
         history: eh.map(function(r){ var bb = r.batch && s.batches[r.batch]; return {tags: docTags(bb, r.memo), d2: thD2(r.date), cls:'ihrow'+(bb && bb.voided ? ' void' : ''), open:function(){ if (r.batch) self.setState({rcvId:r.batch, rcvDoc:'memo', rcvPid:r.pid, rcvVoidAsk:false}); }, hasDoc: !!(bb && (bb.memo || bb.po)), qty:'+'+r.qty, date:thDate(r.date), memo:(r.memo||'ไม่ระบุเลขที่')+(r.batch && s.batches[r.batch] && s.batches[r.batch].voided ? ' (ยกเลิกแล้ว)' : '')}; }), noHistory: eh.length===0, giCls:'gico gi-'+stTone(ep)}, iconFlags(ep.icon, ep), sFlags(ep.icon, ep));
+    }
+    // brands bought for this item, from store receipts: cheapest first, with the profit at today's price
+    edit.brands = []; edit.hasBrands = false;
+    if (edit.open){
+      var bMap = {}, bKeys = [], bPrice = s.prices[ep.id] || 0;
+      (s.costs||[]).forEach(function(c){ if (c.pid !== ep.id) return; var k = c.code || c.desc || c.store || c.id;
+        if (!bMap[k]){ bMap[k] = {k:k, last:c, n:0, ids:[]}; bKeys.push(k); } var g = bMap[k]; g.n++; g.ids.push(c.id); if (c.date > g.last.date) g.last = c; });
+      var bList = bKeys.map(function(k){ return bMap[k]; }).sort(function(a, b){ return a.last.cost - b.last.cost; });
+      edit.hasBrands = bList.length > 0; edit.brandsNote = bList.length > 1 ? 'เรียงจากทุนต่ำสุด กำไรคิดจากราคาขายตอนนี้ '+baht(bPrice) : 'กำไรคิดจากราคาขายตอนนี้ '+baht(bPrice);
+      edit.brands = bList.map(function(g, i){ var c = g.last, pf = bPrice - c.cost, pct = bPrice ? Math.round(pf / bPrice * 100) : 0, asking = s.brDel === g.k;
+        return {name: (c.desc || 'ไม่มีชื่อ').slice(0, 60), meta: [c.code ? 'รหัส '+c.code : '', c.store, thDate(c.date), g.n > 1 ? 'ซื้อ '+g.n+' ครั้ง' : ''].filter(Boolean).join(' · '),
+          cost: baht2(c.cost)+'/ชิ้น', pack: c.per > 1 ? baht2(c.packPrice)+' ÷ '+c.per+' ชิ้น' : '',
+          profit: bPrice ? (pf >= 0 ? 'กำไร '+baht2(pf)+' ('+pct+'%)' : 'ขาดทุน '+baht2(-pf)) : 'ยังไม่ตั้งราคาขาย', pCls: 'brp'+(pf < 0 ? ' bad' : ''),
+          best: bList.length > 1 && i === 0, delLabel: asking ? 'ลบจริง' : 'ลบ', delCls: 'btn quiet brdel'+(asking ? ' ask' : ''), delAria: 'ลบต้นทุนของ '+(c.desc || c.code || ''),
+          del: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
+            if (self.state.brDel !== g.k){ self.setState({brDel:g.k}); return; }
+            self.setState({costs:(self.state.costs||[]).filter(function(x){ return g.ids.indexOf(x.id) < 0; }), brDel:null}); self.flash('ลบต้นทุนแล้ว'); }}; });
     }
     // import dialog
     var lines0 = s.impLines || [];
@@ -1956,7 +2058,7 @@ export class Component extends DCLogic {
       closeRcv: function(){ self.setState({rcvId:null, rcvPid:null, rcvVoidAsk:false}); },
       openDocFile: function(){ self.flash('เวอร์ชันจริงจะเปิดไฟล์ PDF ต้นฉบับในแท็บใหม่'); },
       dlDocFile: function(){ self.flash('เวอร์ชันจริงจะดาวน์โหลดไฟล์ต้นฉบับ'); }, rcEmpty: rcMode === 'item' ? rcItems.length === 0 : !(rcGroups.length && rcGroups[0].cards.length), rcItems: rcItems, rcIsItem: rcMode === 'item', rcNotItem: rcMode !== 'item', rcQ: s.rcQ||'', onRcQ: function(e){ self.setState({rcQ:e.target.value}); },
-      bk: bk, fld: fld, dv: dv, so: so, np: np, meEmail: DEVICE_ME, bellAlerts: bellAlerts, help: help, B: {sCash:bn(money.sCash), uCash:bn(money.uCash), uTr:bn(money.uTr), uTot:bn(money.uTot), sTot:bn(money.sTot), dTotal:bn(dash.total), tTotal:bn(tally.total), sTotal:bn(sell.total), ePrice:bn(edit.price), eCost:bn(edit.cost), saleTotal:bn(sale.total), clsExp:bn(cls.exp)}, cls: cls, mvp: mvp, mg: mg, ne: npe, canEdit: isOwner, viewOnly: !isOwner, stockCols: stockCols, mergedRows: mergedRows, hasMerged: mergedRows.length > 0, mergedCount: mergedRows.length+' รายการ', stockSum: stockSum, stockTabs: stockTabs, edit: edit, imp2: imp2,
+      bk: bk, fld: fld, dv: dv, so: so, np: np, rx: rx, meEmail: DEVICE_ME, bellAlerts: bellAlerts, help: help, B: {sCash:bn(money.sCash), uCash:bn(money.uCash), uTr:bn(money.uTr), uTot:bn(money.uTot), sTot:bn(money.sTot), dTotal:bn(dash.total), tTotal:bn(tally.total), sTotal:bn(sell.total), ePrice:bn(edit.price), eCost:bn(edit.cost), saleTotal:bn(sale.total), clsExp:bn(cls.exp)}, cls: cls, mvp: mvp, mg: mg, ne: npe, canEdit: isOwner, viewOnly: !isOwner, stockCols: stockCols, mergedRows: mergedRows, hasMerged: mergedRows.length > 0, mergedCount: mergedRows.length+' รายการ', stockSum: stockSum, stockTabs: stockTabs, edit: edit, imp2: imp2,
       editPrice: s.editPrice, editQty: s.editQty, editMemo: s.editMemo, editDate: s.editDate,
       closeEdit: function(){ self.setState({editId:null, editName:null, cardShort:null, cardSub:null, cntVal:null, cntNote:''}); },
       onEditPrice: function(e){ self.setState({editPrice:e.target.value, editPriceAck:null}); },
@@ -2201,13 +2303,13 @@ export class Component extends DCLogic {
             else if (y2 !== String(be)){ chk = {cls:'mchk warn', text:'ปีในเลขที่ ('+y2+') ไม่ตรงกับวันที่บันทึก ('+be+') ตรวจอีกครั้ง'}; }
             else chk = {cls:'mchk ok', text:'จะใช้ '+full+' (ฉบับที่ '+n2+' ของปี '+be+')'}; }
         }
-        var lc = function(pid){ var c0 = null; s.receipts.forEach(function(r){ var b = r.batch && s.batches[r.batch]; if (b && b.voided) return; if (r.pid === pid && r.cost && c0 === null) c0 = r.cost; }); return c0; };
+        var lc = function(pid){ return latestCost(s, pid); };
         var tot = 0, nOn = 0, noCost = 0, picked = [];
         var rows = PRODUCTS.filter(function(p){ return shops.indexOf(p.shop) >= 0 && sugg(p.id).q > 0; }).map(function(p){
           var sg = sugg(p.id), q = s.memoQty[p.id] != null ? s.memoQty[p.id] : sg.q, on = !s.memoOff[p.id] && q > 0, c0 = lc(p.id), est = '';
           if (!c0){ PRODUCTS.forEach(function(o2){ if (c0 || o2.name !== p.name || o2.id === p.id) return; var c2 = lc(o2.id); if (c2){ c0 = c2; est = ' (ประมาณจาก #'+o2.size+')'; } }); }
           if (on){ nOn++; if (c0) tot += q*c0; else noCost++; picked.push({p:p, q:q, c:c0}); }
-          return {label:itemLabel(p.id), why:sg.why, q:String(q), cost: c0 ? 'ทุน '+baht(c0)+(est ? ' (จาก'+est.replace(' (ประมาณจาก','').replace(')','')+')' : '') : 'ทุน — (ไม่มีบันทึก)',
+          return {label:itemLabel(p.id), why:sg.why, q:String(q), cost: c0 ? 'ทุน '+baht2(c0)+(est ? ' (จาก'+est.replace(' (ประมาณจาก','').replace(')','')+')' : '') : 'ทุน — (ไม่มีบันทึก)',
             tipTitle: 'ทำไมแนะนำ '+sg.q+' ชิ้น',
             tip: [sg.since ? 'ขายไปแล้ว '+sg.sold+' ชิ้น หลังของเข้ารอบล่าสุด ('+sg.since+')' : 'ขายไปแล้ว '+sg.sold+' ชิ้น (ยังไม่เคยรับของเข้า)', 'มีนักเรียนขอไว้แต่ยังไม่ได้ของ '+sg.unmet+' คน', 'เหลือในสต็อก '+sg.have+' ชิ้น'],
             tipSum: [sg.sold ? 'ถ้าขายได้เท่ารอบที่แล้ว' : '', sg.unmet ? 'ถ้าให้คนที่ขอไว้ได้ครบ' : ''].filter(Boolean).join(' และ')+' ต้องใช้ '+(sg.sold+sg.unmet)+' ชิ้น ตอนนี้เหลือ '+sg.have+' จึงควรสั่งอย่างน้อย '+sg.q+' ชิ้น',
@@ -2291,10 +2393,10 @@ export class Component extends DCLogic {
         var seg = function(list, cur, key){ return list.map(function(o){ return {label:o[1], cls:'segb'+(cur===o[0] ? ' on' : ''), pick:function(){ var u = {}; u[key] = o[0]; self.setState(u); }}; }); };
         var pshop = shopsOut[0], prods = PRODUCTS.filter(function(p){ return p.shop === pshop; });
         var stc = function(n){ return 'ecell'+(n <= 0 ? ' z' : (n <= 9 ? ' l' : ' g')); };
-        var lastCost = function(pid){ var c0 = null; s.receipts.forEach(function(r){ var b = r.batch && s.batches[r.batch]; if (b && b.voided) return; if (r.pid === pid && r.cost && c0 === null) c0 = r.cost; }); return c0; };
+        var lastCost = function(pid){ return latestCost(s, pid); };
         var own = s.expVer === 'own', showC = own, showP = true, showD = own, tot = 0, valP = 0, valC = 0, dTot = 0;
         var mkRow = function(p){ var n = s.stock[p.id]||0, c0 = lastCost(p.id), pr = s.prices[p.id]||0, dn = (DMD[p.id] && DMD[p.id].n) || 0, tn = TERMP[p.id] || 0; tot += n; valP += n*pr; valC += n*(c0||0); dTot += dn;
-          return {label: pshop === 'u' ? p.size : p.name, n:n, cls:stc(n), dmd: dn ? String(dn) : '—', dmdCls: dn ? 'ecell d' : '', term: tn ? String(tn) : '—', cost: c0 ? baht(c0) : '—', price: pr ? baht(pr) : '—'}; };
+          return {label: pshop === 'u' ? p.size : p.name, n:n, cls:stc(n), dmd: dn ? String(dn) : '—', dmdCls: dn ? 'ecell d' : '', term: tn ? String(tn) : '—', cost: c0 ? baht2(c0) : '—', price: pr ? baht(pr) : '—'}; };
         var groups = [], gm = {};
         if (pshop === 'u'){
           prods.forEach(function(p){ if (!gm[p.name]){ gm[p.name] = {name:p.name, rows:[], total:0}; groups.push(gm[p.name]); } var r = mkRow(p); gm[p.name].rows.push(r); gm[p.name].total += r.n; });

@@ -2043,6 +2043,34 @@ body{font-variant-numeric:tabular-nums}
 .bkft .btn{width:auto;flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px}
 .bkft .btn .icm{width:18px;height:18px}
 .fldbtns{display:flex;gap:8px;flex:0 0 auto}
+.rxact{display:flex;flex-wrap:wrap;gap:8px}
+.rxlist{display:flex;flex-direction:column}
+.rxrow{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;padding:12px 0;border-top:1px dotted var(--a-line)}
+.rxrow:first-child{border-top:0;padding-top:4px}
+.rxrow.off .rxbody{opacity:.45}
+.rxrow.warn .rxpick select{border-color:#D98B2B}
+.rxchk{width:20px;height:20px;margin-top:10px;accent-color:var(--a-ink)}
+.rxbody{display:flex;flex-direction:column;gap:8px;min-width:0}
+.rxtop{display:flex;gap:8px;align-items:center}
+.rxcode{flex:0 0 140px;width:140px}
+.rxdesc{flex:1 1 auto;min-width:0}
+.rxf{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.rxpick{flex:2 1 220px;min-width:0}
+.rxn{flex:0 1 96px;min-width:80px}
+.rxunit{display:flex;flex-direction:column;gap:2px;min-width:96px;padding-bottom:6px}
+.rxunit b{font-size:16px}
+.rxfoot{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.rxpf{font-size:13px;color:#1E7A46;font-weight:600}.rxpf.bad{color:#B3261E}.rxpf.mute{color:var(--muted);font-weight:400}
+.rxsum{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;padding-top:8px;border-top:1px dashed var(--a-line)}
+@media (max-width:560px){.rxcode{flex-basis:104px;width:104px}.rxn{flex:1 1 30%}}
+.brlist{display:flex;flex-direction:column}
+.brrow{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px dotted var(--a-line)}
+.brrow:first-child{border-top:0}
+.brmain{flex:1 1 auto;min-width:0}.brname{font-size:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.brnum{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right;flex:0 0 auto}
+.brp{font-size:13px;color:#1E7A46;font-weight:600}.brp.bad{color:#B3261E}
+.brbest{font-size:11px;padding:2px 8px}
+.brdel{flex:0 0 auto;min-width:56px}.brdel.ask{color:#B3261E}
 .cardprev{display:flex;align-items:center;gap:12px;margin-top:10px}.cpbox{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;padding:8px 12px;border:1px solid #E3E6EA;border-radius:10px;background:#fff}.cpbox b{font-size:14px}.cpbox small{font-size:12px;color:var(--muted)}
 .upsort{margin-left:auto;flex:0 0 auto}
 .solist{display:flex;flex-direction:column;gap:6px}

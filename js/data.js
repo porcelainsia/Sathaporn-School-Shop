@@ -32,7 +32,7 @@ const C = {
   uProducts: P + 'uniform_products', uSales: P + 'uniform_transactions', uRestocks: P + 'uniform_restocks',
   sProducts: P + 'stationary_products', sSales: P + 'sales', sRestocks: P + 'stationary_restocks',
   batches: P + 'shop_batches', demand: P + 'shop_demand', closes: P + 'shop_closes', drawer: P + 'shop_drawer',
-  merges: P + 'shop_merges', meta: P + 'shop_meta', adjusts: P + 'shop_adjust'
+  merges: P + 'shop_merges', meta: P + 'shop_meta', adjusts: P + 'shop_adjust', costs: P + 'shop_costs'
 };
 export const COLLECTIONS = C;
 export const IS_TEST = TEST;
@@ -63,7 +63,7 @@ export const DATA = {
   today: bangkokDate(), test: TEST,
   auth: 'login', role: 'none', me: '', myName: '', user: null,
   products: [], sales: [], receipts: [], batches: {}, demand: [], names: {}, rosters: [],
-  closes: [], dMoves: [], merges: [], adjusts: [], sorder: [], dStart: { date: bangkokDate(), amt: 0 }, staff: [],
+  closes: [], dMoves: [], merges: [], adjusts: [], costs: [], sorder: [], dStart: { date: bangkokDate(), amt: 0 }, staff: [],
   lastBackup: '', lastBackupAt: '', devices: [], deviceId: '',
   signIn, signOut
 };
@@ -233,6 +233,8 @@ function buildAll(){
   DATA.dStart = set.dStart || { date: DATA.today, amt: 0 };
   DATA.staff = set.staff || [];
   DATA.sorder = set.sorder || [];
+  // what each item cost per piece, read from store receipts (Makro and others), newest first
+  DATA.costs = Object.entries(RAW[C.costs] || {}).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.date + (b.at || '')).localeCompare(a.date + (a.at || '')));
   DATA.adjusts = Object.entries(RAW[C.adjusts] || {}).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
   DATA.lastBackup = set.lastBackup || ''; DATA.lastBackupAt = set.lastBackupAt || '';
 }
@@ -252,7 +254,7 @@ function waitForUser(){
 }
 
 // ---------- start ----------
-const LISTEN = ['uProducts', 'sProducts', 'uSales', 'sSales', 'uRestocks', 'sRestocks', 'batches', 'demand', 'closes', 'drawer', 'merges', 'meta', 'adjusts'];
+const LISTEN = ['uProducts', 'sProducts', 'uSales', 'sSales', 'uRestocks', 'sRestocks', 'batches', 'demand', 'closes', 'drawer', 'merges', 'meta', 'adjusts', 'costs'];
 
 export async function start(){
   const u = await waitForUser();
@@ -283,7 +285,7 @@ export async function start(){
 async function seedTestCopy(){
   const have = await getDocs(collection(db, C.uProducts));
   if (!have.empty) return;
-  const pairs = [['uniform_products', C.uProducts], ['stationary_products', C.sProducts], ['shop_meta', C.meta]];
+  const pairs = [['uniform_products', C.uProducts], ['stationary_products', C.sProducts], ['shop_meta', C.meta], ['shop_costs', C.costs]];
   for (const [from, to] of pairs){
     const snap = await getDocs(collection(db, from));
     let b = writeBatch(db), n = 0;
@@ -317,7 +319,7 @@ export function listen(appLogic){
       try {
         APP.setState({ sales: DATA.sales, stock, prices, receipts: DATA.receipts, batches: DATA.batches, demand: DATA.demand,
           closes: DATA.closes, dMoves: DATA.dMoves, merges: DATA.merges, names: Object.assign({}, s.names, DATA.names),
-          rosters: DATA.rosters, staff: DATA.staff, dStart: DATA.dStart, adjusts: DATA.adjusts, sorder: DATA.sorder });
+          rosters: DATA.rosters, staff: DATA.staff, dStart: DATA.dStart, adjusts: DATA.adjusts, costs: DATA.costs, sorder: DATA.sorder });
       } finally { applying = false; }
     }, err => console.error('listen failed', k, err));
   });
@@ -455,6 +457,7 @@ export function persist(prev, next){
   syncList(prev.dMoves, next.dMoves, C.drawer, x => x.id);
   syncList(prev.merges, next.merges, C.merges, x => x.from);
   syncList(prev.adjusts, next.adjusts, C.adjusts, x => x.id);
+  syncList(prev.costs, next.costs, C.costs, x => x.id);
   if (prev.names !== next.names || prev.rosters !== next.rosters){
     q(() => setDoc(doc(db, C.meta, 'students'), { names: clean(next.names || {}), rosters: clean(next.rosters || []) }));
   }

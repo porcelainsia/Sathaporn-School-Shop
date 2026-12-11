@@ -138,17 +138,22 @@ async function pdfLines(pdf){
   }
   return lines;
 }
-let tessWorker = null;
-async function ocrCanvasList(canvases, label){
+let tessWorker = null, tessWorker2 = null;
+async function ocrCanvasList(canvases, label, both){
   const T = await script(CDN.tess, 'Tesseract');
-  if (!tessWorker){
+  if (both && !tessWorker2){
+    busy(label + '\nกำลังเตรียมตัวอ่านภาษาไทยและอังกฤษ (ครั้งแรกอาจใช้เวลาสักครู่)');
+    tessWorker2 = await T.createWorker(['tha', 'eng'], 1);   // each language from its own @tesseract.js-data package
+  }
+  if (!both && !tessWorker){
     busy(label + '\nกำลังเตรียมตัวอ่านภาษาไทย (ครั้งแรกอาจใช้เวลาสักครู่)');
     tessWorker = await T.createWorker('tha', 1, { langPath: CDN.tessLang });
   }
+  const w = both ? tessWorker2 : tessWorker;
   const lines = [];
   for (let i = 0; i < canvases.length; i++){
     busy(label + '\nอ่านหน้า ' + (i + 1) + ' จาก ' + canvases.length);
-    const r = await tessWorker.recognize(canvases[i]);
+    const r = await w.recognize(canvases[i]);
     String(r.data.text || '').split('\n').forEach(l => { l = norm(l); if (l) lines.push(l); });
   }
   return lines;
@@ -184,7 +189,7 @@ function kindOf(file){
   return '';
 }
 // Any document → { lines, how }
-async function documentLines(file){
+async function documentLines(file, both){
   const k = kindOf(file), label = 'กำลังอ่าน ' + file.name;
   busy(label);
   const buf = new Uint8Array(await file.arrayBuffer());
@@ -195,9 +200,9 @@ async function documentLines(file){
     const pdf = await pdfDoc(buf);
     const lines = await pdfLines(pdf);
     if (lines.join('').replace(/\s/g, '').length > 80) return { lines, how: 'pdf' };
-    return { lines: await ocrCanvasList(await pdfToCanvases(pdf), label), how: 'scan' };
+    return { lines: await ocrCanvasList(await pdfToCanvases(pdf), label, both), how: 'scan' };
   }
-  if (k === 'image') return { lines: await ocrCanvasList([await imageCanvas(file)], label), how: 'photo' };
+  if (k === 'image') return { lines: await ocrCanvasList([await imageCanvas(file)], label, both), how: 'photo' };
   throw new Error('ไฟล์ชนิดนี้อ่านไม่ได้ ใช้ Word, Excel, PDF หรือรูปถ่าย');
 }
 
@@ -400,7 +405,8 @@ function pickFile(accept){
 }
 const ACCEPT = {
   roster: '.xlsx,.xls,.csv',
-  doc: '.docx,.pdf,.xlsx,.xls,image/*'
+  doc: '.docx,.pdf,.xlsx,.xls,image/*',
+  receipt: '.pdf,image/*'
 };
 
 // Files the school keeps that are the wrong ones to read, told apart by their names:
@@ -421,9 +427,9 @@ export function checkName(kind, name){
 export async function readFile(kind, ctx, file){
   ctx = ctx || {};
   if (!file) file = await fromFolder(kind, ctx);
-  if (file === 'other' || file === undefined) file = await pickFile(kind === 'roster' ? ACCEPT.roster : ACCEPT.doc);
+  if (file === 'other' || file === undefined) file = await pickFile(ACCEPT[kind] || ACCEPT.doc);
   if (!file) return null;
-  const bad = checkName(kind, file.name);
+  const bad = kind === 'receipt' ? '' : checkName(kind, file.name);
   if (bad) throw new Error(bad);
   try {
     if (kind === 'roster'){
@@ -431,6 +437,16 @@ export async function readFile(kind, ctx, file){
       if (kindOf(file) !== 'excel') throw new Error('รายชื่อนักเรียนต้องเป็นไฟล์ Excel (.xlsx)');
       const sheets = await xlsxRows(new Uint8Array(await file.arrayBuffer()));
       return parseRoster(sheets, file.name);
+    }
+    if (kind === 'receipt'){
+      const { lines, how } = await documentLines(file, true);
+      const doc = parseReceipt(lines, file.name);
+      doc.how = how;
+      if (ctx.debug) doc.raw = lines;
+      if (!doc.lines.length && !ctx.allowEmpty) throw new Error(how === 'photo' || how === 'scan'
+        ? 'อ่านรายการจากใบเสร็จไม่ออก ลองถ่ายให้ตรง เต็มใบ และมีแสงพอ หรือกดกรอกเอง'
+        : 'ไม่พบรายการสินค้าในใบเสร็จนี้');
+      return doc;
     }
     const { lines, how } = await documentLines(file);
     const doc = parseDeliveryDoc(lines, ctx.products || [], file.name);
@@ -442,8 +458,94 @@ export async function readFile(kind, ctx, file){
   } finally { busy(''); }
 }
 
+/* ---------- store receipts (Makro and other shops): photo, scan or PDF ----------
+   Each bought line has a product code (6–13 digits), a description, a pack price and a line total.
+   Packs = total ÷ pack price. Pieces per pack are guessed from the description
+   ("แพ็ค 50", "1*50", "50+50 ด้าม", "x 36"); the review screen lets the person fix them. */
+const MONEY = /\d{1,3}(?:,\d{3})*\.\d{2}(?!\d)/g;
+const CODE = /(?:^|[^\d.,\/-])(\d{13}|\d{12}|\d{8}|\d{6})(?![\d.,\/-])/;
+function money(t){ return Number(String(t).replace(/,/g, '')); }
+export function packPieces(desc){
+  const t = norm(desc).replace(/[×X]/g, 'x');
+  let m;
+  if ((m = t.match(/(\d{1,4})\s*(?:ด\.?|ด้าม|ชิ้น|แท่ง|ก้อน|อัน)?\s*(?:\+|ฟรี|แถม)\s*(\d{1,4})/))) return Number(m[1]) + Number(m[2]);
+  if ((m = t.match(/(?:^|\D)1\s*%?\s*[*x]\s*(\d{1,4})(?!\d)/))) return Number(m[1]);
+  if ((m = t.match(/(?:แพ็ค|แพค|แพ็ก|กล่อง|ห่อ)\s*(?:ละ)?\s*(\d{1,4})/))) return Number(m[1]);
+  if (/โหล/.test(t)) return 12;
+  if ((m = t.match(/x\s*(\d{1,4})\s*(?:ชิ้น|อัน|ด้าม)?\s*$/))) return Number(m[1]);
+  const all = [...t.matchAll(/(\d{1,4})\s*(?:ด้าม|ก้อน|ชิ้น|แท่ง|อัน|เล่ม|ม้วน|ด\.(?!\S))/g)];
+  if (all.length) return Number(all[all.length - 1][1]);
+  return 1;
+}
+function receiptStore(text){
+  const t = text.toLowerCase();
+  if (/makro|แม็?คโคร|แอ[็๊]?กซ์ตร้?า|cp\s*axtra/.test(t)) return 'Makro';
+  if (/lotus|โลตัส/.test(t)) return "Lotus's";
+  if (/big\s*c|บิ๊?กซี/.test(t)) return 'Big C';
+  if (/7-?eleven|เซเว่น|ซีพี\s*ออลล์/.test(t)) return '7-Eleven';
+  if (/officemate|ออฟฟิศเมท/.test(t)) return 'OfficeMate';
+  if (/\bb2s\b/.test(t)) return 'B2S';
+  return '';
+}
+function receiptDate(text){
+  const t = norm(text);
+  const m = t.match(/(?<!\d)(\d{1,2})\s*[\/.-]\s*(\d{1,2})\s*[\/.-]\s*(20\d{2}|25\d{2})(?!\d)/);
+  if (m){
+    let y = Number(m[3]); if (y > 2400) y -= 543;
+    const d = Number(m[1]), mo = Number(m[2]);
+    if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+  return findDate(text);
+}
+export function parseReceipt(lines, fileName){
+  lines = lines.map(norm).filter(Boolean);
+  const all = lines.join('\n');
+  const doc = { kind: 'receipt', store: receiptStore(all + ' ' + (fileName || '')), date: receiptDate(all), no: '', total: 0, lines: [], fileName: fileName || '' };
+  let m;
+  if ((m = all.match(/(?:tax\s*invoice\s*n[o0]|receipt\s*n[o0]|เลขที่ใบเสร็จ|เลขที่ใบกำกับ\S*|เลขที่)[^\d\n]{0,20}(\d{6,})/i))) doc.no = m[1];
+  const tots = [...all.matchAll(/(?:net\s*amount|grand\s*total|ยอดเงินชำระ|ยอดสุทธิ|จำนวนเงินรวม|รวมทั้งสิ้น|รวมเงิน|total)[^\n\d]{0,30}(\d{1,3}(?:,\d{3})*\.\d{2})/gi)];
+  if (tots.length) doc.total = money(tots[tots.length - 1][1]);
+  if (!doc.store) doc.store = findVendor(lines) || '';
+  // A bought line starts with its product code near the start of a line; photos often wrap the
+  // description and the numbers onto the next one or two lines, so group lines up to the next code.
+  const STOP = /รวม|total|vat\s*\d|ภาษีมูลค่า|หมายเหตุ|remark|ส่วนลด|discount|ชำระ/i;
+  const starts = [];
+  lines.forEach((l, i) => {
+    const t = l.replace(/[|]/g, ' ');
+    const c = t.match(CODE);
+    if (!c || c.index > 10) return;
+    if (/tax|เลขประจำตัว|ผู้เสียภาษี|โทร|tel|ref|customer|สมาชิก|สาขา|branch|เลขที่|no\.|order|ไปรษณีย์|\d{5}\s*$/i.test(t) && !(t.match(MONEY) || []).length) return;
+    starts.push({ i, code: c[1], rest: t.slice(c.index + c[0].length) });
+  });
+  const seen = {};
+  starts.forEach((st, k) => {
+    const end = Math.min(k + 1 < starts.length ? starts[k + 1].i : lines.length, st.i + 4);
+    let text = st.rest;
+    for (let j = st.i + 1; j < end; j++){ if (STOP.test(lines[j])) break; text += ' ' + lines[j].replace(/[|]/g, ' '); }
+    const nums = (text.match(MONEY) || []).map(money).filter(n => n > 0);
+    if (!nums.length) return;
+    const qm = text.match(/(?:^|\s)(\d{1,3})\s*(?:EACH|ea\b|pcs|PC\b|ชิ้น\s|แพ็ค\s|กล่อง\s)/i);
+    let qty = qm ? Number(qm[1]) : 0;
+    let price = nums[0], total = nums.length > 1 ? nums[nums.length - 1] : 0;
+    if (total && price > total){ const x = price; price = total; total = x; }
+    if (!qty) qty = total ? Math.max(1, Math.round(total / price)) : 1;
+    if (!total || Math.abs(qty * price - total) > 0.05){
+      const r = total ? total / price : 0;
+      if (r && Math.abs(r - Math.round(r)) < 0.01 && !qm) qty = Math.round(r);
+      total = Math.round(qty * price * 100) / 100;
+    }
+    const desc = text.split(/\d{1,3}(?:,\d{3})*\.\d{2}/)[0]
+      .replace(/(?:^|\s)\d{1,3}\s*(?:EACH|ea|pcs)\b.*$/i, '')
+      .replace(/^[%*#:\s|-]+/, '').replace(/\s+/g, ' ').trim();
+    const key = st.code + '|' + total;
+    if (seen[key]) return; seen[key] = 1;
+    doc.lines.push({ code: st.code, desc, qty, packPrice: price, total, per: packPieces(desc) });
+  });
+  return doc;
+}
+
 /* ---------- files from the connected OneDrive folder (js/folder.js) ---------- */
-const KIND_LABEL = { roster: 'รายชื่อนักเรียน', po: 'ใบสั่งซื้อ', memo: 'บันทึกข้อความ' };
+const KIND_LABEL = { roster: 'รายชื่อนักเรียน', po: 'ใบสั่งซื้อ', memo: 'บันทึกข้อความ', receipt: 'ใบเสร็จร้านค้า' };
 function thShort(ms){
   if (!ms) return '';
   const d = new Date(ms), m = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][d.getMonth()];
