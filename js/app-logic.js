@@ -2300,9 +2300,10 @@ export class Component extends DCLogic {
           .sort(function(a,b){ return (a.date+a.time).localeCompare(b.date+b.time); });
         var rows = [], heads, tot = 0;
         if (c.k === 'u'){
+          // เวลา in the Cash Book is the time of the transfer (from the slip); cash rows leave it empty
           heads = ['รหัส','ชื่อสินค้า','ไซส์','ราคา','จำนวน','สด','โอน','เวลา','อ้างอิงการโอน'];
           list.forEach(function(x){ var rem = x.transfer || 0; x.items.forEach(function(i){ var p = PMAP[i.pid], amt = i.qty*i.price, tr = Math.min(amt, rem); rem -= tr; tot += amt;
-            rows.push([x.code || '', p.name, p.size || '', String(i.price), String(i.qty), amt-tr ? String(amt-tr) : '', tr ? String(tr) : '', x.time, tr && x.transferTime ? 'สลิป '+x.transferTime : '']); }); });
+            rows.push([x.code || '', p.name, p.size || '', String(i.price), String(i.qty), amt-tr ? String(amt-tr) : '', tr ? String(tr) : '', tr ? (x.transferTime || x.time || '') : '', tr && x.transferTime ? 'สลิป '+x.transferTime : '']); }); });
         } else {
           heads = ['เลขที่บันทึก','รายการ','ราคา','จำนวน','สด','โอน','หมายเหตุ','หมวด'];
           var M = {}, ord = [];
