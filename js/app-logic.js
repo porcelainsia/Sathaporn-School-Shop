@@ -2294,13 +2294,14 @@ export class Component extends DCLogic {
           k1: h.length+' ครั้ง', k2: h.length > 1 ? 'ทุก ~'+avg+' วัน' : '—', k3: waited+' วัน',
           note: dmdOpen(d) ? 'ยังไม่มีของเข้าหลังจากถามครั้งแรก' : 'มีของเข้าแล้ว'+(d.notified ? ', แจ้งนักเรียนแล้ว' : ', ยังไม่ได้แจ้งนักเรียน')};
       })(),
+      cpRange: function(){ self.setState({cpv:{k:'s', range:true, from:TODAY.slice(0,8)+'01', to:TODAY}}); },
       closeAh: function(){ self.setState({askHist:null}); },
       cpv: (function(){
         var c = s.cpv; if (!c) return {open:false, cells:[]};
         var EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
         var sheet = function(iso){ var p = iso.split('-').map(Number); return EN[p[1]-1]+', '+p[2]; };
         var ds = s.drawerSince || '2026-09-30';
-        var list = s.sales.filter(function(x){ return !x.voided && x.shop === c.k && (c.hand ? (x.date > ds && x.date <= TODAY) : x.date === c.date); })
+        var list = s.sales.filter(function(x){ return !x.voided && x.shop === c.k && (c.hand ? (x.date > ds && x.date <= TODAY) : (c.range ? (x.date >= c.from && x.date <= c.to) : x.date === c.date)); })
           .sort(function(a,b){ return (a.date+a.time).localeCompare(b.date+b.time); });
         var rows = [], shows = [], kinds = [], heads, tot = 0;
         if (c.k === 'u'){
@@ -2330,12 +2331,18 @@ export class Component extends DCLogic {
         var NUM = c.k === 'u' ? [3,4,5,6] : [2,3,4];
         var cells = heads.map(function(h, i){ return {v:h, cls:'cbc cbh'+(NUM.indexOf(i) >= 0 ? ' n' : '')}; });
         (c.k === 'u' ? rows : shows).forEach(function(r, ri){ var kd = kinds[ri] || ''; r.forEach(function(v, i){ cells.push({v:v, cls:'cbc'+(NUM.indexOf(i) >= 0 ? ' n mono' : '')+(kd === 'sum' ? ' cbtot' : (kd === 'gap' ? ' cbgap' : ''))}); }); });
-        var day = c.hand ? TODAY : c.date, table = c.k === 'u' ? 'ยอดขายเครื่องแบบนักเรียน' : '';
-        var title = c.hand ? 'นำส่งเงินเครื่องเขียน' : (c.k === 'u' ? 'คัดลอกเครื่องแบบ' : 'คัดลอกเครื่องเขียน')+' '+thD2(c.date);
+        var day = c.hand ? TODAY : (c.range ? c.to : c.date), table = c.k === 'u' ? 'ยอดขายเครื่องแบบนักเรียน' : '';
+        var title = c.range ? 'คัดลอกเครื่องเขียนหลายวัน' : c.hand ? 'นำส่งเงินเครื่องเขียน' : (c.k === 'u' ? 'คัดลอกเครื่องแบบ' : 'คัดลอกเครื่องเขียน')+' '+thD2(c.date);
         var mon = EN[Number(day.split('-')[1])-1];
-        var sub = (c.hand ? 'ขายตั้งแต่ '+thD2(addDays(ds, 1))+' ถึง '+thD2(TODAY)+', ' : '')+(c.k === 'u' ? 'วางในตาราง '+table+' แผ่น '+sheet(day)+' ของ Cash Book' : 'วางที่ช่อง วัน เดือน ปี แถวว่างถัดไป แผ่น '+mon+' ของ Stationary.xlsx');
+        var sub = (c.range ? thD2(c.from)+' ถึง '+thD2(c.to)+', ' : '')+(c.hand ? 'ขายตั้งแต่ '+thD2(addDays(ds, 1))+' ถึง '+thD2(TODAY)+', ' : '')+(c.k === 'u' ? 'วางในตาราง '+table+' แผ่น '+sheet(day)+' ของ Cash Book' : 'วางที่ช่อง วัน เดือน ปี แถวว่างถัดไป แผ่น '+mon+' ของ Stationary.xlsx');
         var empty = rows.length === 0;
         return {open:true, title:title, sub:sub, cells:cells, gridCls:'cbt '+c.k, empty:empty, has:!empty, count: (c.k === 'u' ? rows.length : kinds.filter(function(k){ return k === 'item'; }).length)+(c.k === 'u' ? ' แถว' : ' รายการ'), total: baht(tot), totLabel: c.hand ? 'เงินที่นำส่ง' : 'รวม',
+          range: !!c.range, from: c.from || '', to: c.to || '', maxD: TODAY, cross: !!(c.range && c.from.slice(0,7) !== c.to.slice(0,7)),
+          onFrom: function(e){ var v = e.target.value; if (!okYMD(v)) return; var cc = Object.assign({}, self.state.cpv, {from:v}); if (cc.to < v) cc.to = v; self.setState({cpv:cc}); },
+          onTo: function(e){ var v = e.target.value; if (!okYMD(v)) return; var cc = Object.assign({}, self.state.cpv, {to:v}); if (cc.from > v) cc.from = v; self.setState({cpv:cc}); },
+          quick: c.range ? (function(){ var m0 = TODAY.slice(0,8)+'01', pm = addDays(m0, -1), p0 = pm.slice(0,8)+'01', w0 = addDays(TODAY, -6);
+            return [['7 วันล่าสุด', w0, TODAY], ['เดือนนี้', m0, TODAY], ['เดือนที่แล้ว', p0, pm]].map(function(o){
+              return {label:o[0], cls:'chip'+(c.from === o[1] && c.to === o[2] ? ' on' : ''), pick:function(){ self.setState({cpv:Object.assign({}, self.state.cpv, {from:o[1], to:o[2]})}); }}; }); })() : [],
           goLabel: c.hand ? 'คัดลอกและนำส่ง' : 'คัดลอก', goCls: 'btn'+(empty ? ' dis' : ''),
           close: function(){ self.setState({cpv:null}); },
           go: function(){ if (empty){ self.flash('ไม่มีรายการ'); return; } var txt = rows.map(function(r){ return r.join('\t'); }).join('\n'); try { navigator.clipboard.writeText(txt); } catch(e){}

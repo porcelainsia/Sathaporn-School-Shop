@@ -1488,6 +1488,8 @@ html[data-theme="s"] .app{background:color-mix(in srgb,var(--shop) 6%,#fff)}
 /* copy preview: the rows exactly as they will be pasted into the Cash Book */
 .cbw{border:1px solid var(--a-line);border-radius:12px;overflow:auto;background:#fff;max-height:52vh}
 .cbt{display:grid;min-width:720px}
+.cprange{align-items:flex-end;margin-bottom:12px}
+.cpquick{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px}
 .cbt.u{grid-template-columns:72px minmax(130px,1.6fr) 52px 64px 64px 72px 72px 64px minmax(110px,1fr)}
 .cbt.s{grid-template-columns:104px minmax(220px,2fr) 72px 72px 88px minmax(80px,1fr);min-width:620px}
 .cbc.cbtot{font-weight:600;background:#FAFAFB}
@@ -1754,6 +1756,7 @@ html[data-dragging],html[data-dragging] *{cursor:ns-resize !important;user-selec
 
 /* header CTAs live in the search row, never the title line */
 .hctl .hcta{flex-shrink:0;height:40px}
+@media (max-width:1180px){.hctl .hcta{width:44px;padding:0;justify-content:center}.hctl .hcta span{display:none}.hctl .hcta svg{margin:0}}
 @media (max-width:760px){.hctl{gap:8px}.hctl .sbox .selwrap .shopsel{width:96px}.hctl .hcta{width:44px;padding:0;justify-content:center}.hctl .hcta span{display:none}.hctl .hcta svg{margin:0}}
 
 /* stationery rail (uniform-style) */
