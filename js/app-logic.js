@@ -16,6 +16,9 @@ function S(id, cat, icon, name, price, stock, grp, short, sub, sg, lv){ return {
 function sFlags(k, p){ return {iPencil:k==='pencil', iPen:k==='pen', iEraser:k==='eraser', iBook:k==='book', iPaper:k==='paper', iRuler:k==='ruler', iGlue:k==='glue', iScissors:k==='scissors', iColor:k==='color', icoM: icoStyle(p ? icoKey(p) : k)}; }
 var PMAP = {}; PRODUCTS.forEach(function(p){ PMAP[p.id] = p; });
 var ALLP = PRODUCTS;
+// A date box reports a 'valid' date while the year is still being typed (2 → year 0002), so ignore
+// anything until the year is a real one.
+function okYMD(v){ return /^20\d\d-\d\d-\d\d$/.test(String(v||'')); }
 function baht2(n){ n = Math.round((Number(n)||0)*100)/100; return '฿'+(Math.round(n) === n ? n.toLocaleString('en-US') : n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})); }
 // The newest cost per piece for an item: from deliveries that carried a cost, or from store receipts (s.costs).
 function brandKey(c){ return c.code || c.desc || c.id; }
@@ -754,7 +757,7 @@ export class Component extends DCLogic {
         modeNote: stockMode ? 'เพิ่มสต็อกตามจำนวนชิ้น (แพ็ค × ชิ้นต่อแพ็ค) และบันทึกเป็นการรับเข้าวันที่ในใบเสร็จ' : 'ไม่เปลี่ยนจำนวนสต็อก ใช้กับของที่รับเข้าหรือนับไปแล้ว',
         warn: rxNoPick ? 'เลือกสินค้าในร้านให้ครบ '+rxNoPick+' รายการ (หรือเอาเครื่องหมายถูกออก)' : (rxBad ? 'ใส่จำนวนแพ็ค ราคาแพ็ค และชิ้นต่อแพ็คให้ครบ' : ''), hasWarn: !!(rxNoPick || rxBad),
         goLabel: rxOk ? 'บันทึก '+rxOk+' รายการ' : 'บันทึก', goCls:'btn'+(rxGo ? '' : ' dis'),
-        onStore:function(e){ setDoc({store:e.target.value}); }, onDate:function(e){ setDoc({date:e.target.value}); }, onNo:function(e){ setDoc({no:e.target.value}); },
+        onStore:function(e){ setDoc({store:e.target.value}); }, onDate:function(e){ if (okYMD(e.target.value)) setDoc({date:e.target.value}); }, onNo:function(e){ setDoc({no:e.target.value}); },
         close:function(){ self.setState({rxOpen:false}); },
         clear:function(){ self.setState({rxDoc:{store:'Makro', date:TODAY, no:'', total:0}, rxLines:[], rxDupAck:false}); },
         add:function(){ self.setState({rxLines:(self.state.rxLines||[]).concat([{code:'', desc:'', qty:'1', packPrice:'', per:'1', pid:'', on:true}])}); },
@@ -1036,7 +1039,7 @@ export class Component extends DCLogic {
         pickOpen: !!s.bdPick, open: function(){ self.setState({bdPick: !self.state.bdPick}); }, close: function(){ self.setState({bdPick:false}); },
         days: recent.map(function(d){ var n = cnt(d); return {label: wd(d)+' '+thD2(d), sub: n.length ? n.length+' รายการ' : 'ยังไม่มีรายการ', cls:'bdday'+(d === bdDate ? ' on' : ''), pick: function(){ self.setState({sellDate:d, bdPick:false, bdDupOk:false}); }}; }),
         today: function(){ self.setState({sellDate:null, bdPick:false, bdRcpt:'', bdTime:'', bdDupOk:false}); },
-        dateMax: addDays(TODAY, -1), dateVal: bdDate || '', onDate: function(e){ var v = e.target.value; if (v && v < TODAY) self.setState({sellDate:v, bdPick:false, bdDupOk:false}); },
+        dateMax: addDays(TODAY, -1), dateVal: bdDate || '', onDate: function(e){ var v = e.target.value; if (okYMD(v) && v < TODAY) self.setState({sellDate:v, bdPick:false, bdDupOk:false}); },
         dayFull: bdDate ? wd(bdDate)+' '+thDate(bdDate) : '', dayWord: bdDate ? thShort(bdDate) : 'วันนี้', tag: bdDate ? 'ย้อนหลัง '+thD2(bdDate) : '',
         dayNote: bdDate ? (ds.length ? 'วันนั้นมี '+ds.length+' รายการ '+baht(sum(ds)) : 'วันนั้นยังไม่มีรายการ')+' '+(dayClose ? 'ปิดยอดแล้ว '+dayClose.at+' น.' : 'ยังไม่ปิดยอด') : '',
         rcpt: s.bdRcpt||'', onRcpt: function(e){ self.setState({bdRcpt:e.target.value, bdDupOk:false}); }, time: s.bdTime||'', onTime: function(e){ self.setState({bdTime:e.target.value}); },
@@ -1214,6 +1217,7 @@ export class Component extends DCLogic {
         var bdD = (st.role === 'owner' && st.sellDate && st.sellDate < TODAY) ? st.sellDate : null, rc0 = (st.bdRcpt||'').trim();
         if (bdD && !(st.bdSeller||'').trim()){ self.setState({dockOpen:true}); self.flash('ใส่ชื่อผู้ขายตามใบเสร็จก่อนบันทึก'); return; }
         if (bdD && rc0 && !st.bdDupOk && st.sales.some(function(x){ return x.shop === shop && x.rcpt === rc0; })){ self.setState({bdDupOk:true, dockOpen:true}); self.flash('ใบเสร็จเลขนี้บันทึกแล้ว ถ้าเป็นใบใหม่ แตะบันทึกอีกครั้ง'); return; }
+        if (bdD && !okYMD(bdD)){ self.setState({sellDate:null}); self.flash('วันที่ย้อนหลังไม่ถูกต้อง เลือกวันใหม่อีกครั้ง'); return; }
         if (isTr && !st.transferTime && !bdD){ self.setState({dockOpen:true}); self.flash('กรอกเวลาที่โอนตามสลิปก่อนบันทึก'); return; }
         var tr = isTr ? tot : 0;
         var now = new Date(), time = String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
@@ -1691,7 +1695,7 @@ export class Component extends DCLogic {
         if (PMAP[ep.id]){ PMAP[ep.id].short = pl[ep.id].short; PMAP[ep.id].sub = sub; PMAP[ep.id].name = nm; }
         self.setState(Object.assign({shelf:sh, pnames:pn, plabels:pl, brDel:null}, extra||{})); };
       edit.hasBrands = bList.length > 0; edit.pullDate = pDate;
-      edit.onPullDate = function(e){ self.setState({pullDate:e.target.value || null}); };
+      edit.onPullDate = function(e){ if (okYMD(e.target.value)) self.setState({pullDate:e.target.value}); };
       edit.brandsNote = 'การ์ดขายจะแสดงยี่ห้อที่วางขายอยู่ กำไรคิดจากราคาขายตอนนี้ '+baht(bPrice);
       edit.brands = bList.map(function(g){ var c = g.last, on = g.k === onKey, pulled = 0, lastPull = null, asking = s.brDel === g.k;
         myPulls.forEach(function(u){ if (u.key === g.k){ pulled += Number(u.packs)||0; if (!lastPull) lastPull = u; } });
@@ -1982,7 +1986,7 @@ export class Component extends DCLogic {
       var asking = s.rosterDel === r.id;
       return {term:r.term, count:Object.keys(r.classes).length, eff:thDate(r.eff), effRaw:r.eff, status:st, statusCls: st==='ใช้อยู่' ? 'tag ok' : 'tag off',
         canEdit: s.role === 'owner', viewOnly: s.role !== 'owner', effLabel:'วันที่เริ่มใช้ ภาคเรียน '+r.term,
-        onEff: function(e){ var v = e.target.value; if (!v) return; self.setState({rosters: self.state.rosters.map(function(z){ return z.id === r.id ? Object.assign({}, z, {eff:v}) : z; })}); self.flash('ภาคเรียน '+r.term+' ใช้ตั้งแต่ '+thDate(v)); },
+        onEff: function(e){ var v = e.target.value; if (!okYMD(v)) return; self.setState({rosters: self.state.rosters.map(function(z){ return z.id === r.id ? Object.assign({}, z, {eff:v}) : z; })}); self.flash('ภาคเรียน '+r.term+' ใช้ตั้งแต่ '+thDate(v)); },
         rmCls: 'btn ghost sm rrm'+(asking ? ' danger' : ''), rmLabel: asking ? 'ยืนยันลบ' : 'ลบ', rmAria: 'ลบรายชื่อภาคเรียน '+r.term,
         rm: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
           if (self.state.rosterDel !== r.id){ self.setState({rosterDel:r.id}); return; }
@@ -2114,7 +2118,7 @@ export class Component extends DCLogic {
       editQtyMinus: function(){ var q = parseInt(self.state.editQty,10)||0; self.setState({editQty: q > 1 ? String(q-1) : '', editQtyAck:null}); },
       editQtyPlus: function(){ var q = parseInt(self.state.editQty,10)||0; self.setState({editQty:String(q+1), editQtyAck:null}); },
       onEditMemo: function(e){ self.setState({editMemo:e.target.value}); },
-      onEditDate: function(e){ self.setState({editDate:e.target.value}); },
+      onEditDate: function(e){ if (okYMD(e.target.value)) self.setState({editDate:e.target.value}); },
       savePrice: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } var st = self.state, v = Number(st.editPrice); if (!(v > 0)){ self.flash('ใส่ราคามากกว่า 0'); return; } var old = st.prices[st.editId]||0; if (old > 0 && (v >= old*1.5 || v <= old*0.5) && st.editPriceAck !== v){ self.setState({editPriceAck:v}); self.flash('ราคาต่างจากเดิมมาก ถ้าถูกต้องให้กดยืนยันอีกครั้ง'); return; } var pr = Object.assign({}, st.prices); pr[st.editId] = v; self.setState({prices:pr, editPrice:'', editPriceAck:null}); self.flash('ตั้งราคา '+itemLabel(st.editId)+' เป็น '+baht(v)+' แล้ว'); },
       saveReceive: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } var st = self.state, q = parseInt(st.editQty,10); if (!q || q < 1){ self.flash('กรอกจำนวนรับเข้า'); return; } var qmax = st.receipts.filter(function(r){ return r.pid === st.editId; }).reduce(function(a,r){ return Math.max(a, r.qty||0); }, 0); if (q > Math.max(100, qmax*3) && st.editQtyAck !== q){ self.setState({editQtyAck:q}); self.flash('จำนวนมากผิดปกติ ถ้าถูกต้องให้กดยืนยันอีกครั้ง'); return; }
         var sk = Object.assign({}, st.stock); sk[st.editId] = (sk[st.editId]||0) + q;
@@ -2130,7 +2134,7 @@ export class Component extends DCLogic {
         var src = (st.poLoaded && st.impPoDoc && st.impPoDoc.lines) || (st.memoLoaded && st.impMemoDoc && st.impMemoDoc.lines) || IMP_LINES;
         self.setState({imp2Step:1, impLines: st.impLines || src.map(function(l){ return Object.assign({}, l, {inc:true, price:''}); })}); },
       backUpload: function(){ self.setState({imp2Step:0}); },
-      onRDate: function(e){ self.setState({rDate:e.target.value}); },
+      onRDate: function(e){ if (okYMD(e.target.value)) self.setState({rDate:e.target.value}); },
       confirmReceive: function(){if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } 
         var st = self.state, d = st.rDate || TODAY, sk = Object.assign({}, st.stock), pr = Object.assign({}, st.prices), rc = [], n = 0, made = 0, q0 = 0;
         var CM = st.impMemoDoc || IMP_MEMO, CP = st.impPoDoc || IMP_PO, rpId = st.replaceId, old = rpId ? st.batches[rpId] : null;
@@ -2416,7 +2420,7 @@ export class Component extends DCLogic {
       openMemo: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } self.setState({memoOpen:true}); },
       closeMemo: function(){ self.setState({memoOpen:false}); },
       onMemoNo: function(e){ self.setState({memoNo:e.target.value}); },
-      onMemoDate: function(e){ self.setState({memoDate:e.target.value}); },
+      onMemoDate: function(e){ if (okYMD(e.target.value)) self.setState({memoDate:e.target.value}); },
       onMemoVendor: function(e){ self.setState({memoVendor:e.target.value}); },
       sp: (function(){ var c = s.stuPop; if (!c || !s.names[c]) return {open:false, buys:[], waits:[]};
         var sb = s.sales.filter(function(x){ return x.code === c && !x.voided; }).sort(function(a,b){ return (b.date+b.time).localeCompare(a.date+a.time); });
@@ -2490,8 +2494,8 @@ export class Component extends DCLogic {
       toggleHFilter: function(){ self.setState({hFilterOpen:!self.state.hFilterOpen}); },
       closeHFilter: function(){ self.setState({hFilterOpen:false}); },
       clearHFilters: function(){ self.setState({hPay:'all', hStuSel:[], hSellerSel:[], hRange:'all'}); },
-      onHFrom: function(e){ self.setState({hFrom:e.target.value}); },
-      onHTo: function(e){ self.setState({hTo:e.target.value}); },
+      onHFrom: function(e){ if (okYMD(e.target.value)) self.setState({hFrom:e.target.value}); },
+      onHTo: function(e){ if (okYMD(e.target.value)) self.setState({hTo:e.target.value}); },
       closeSale: function(){ self.setState({saleId:null, saleEdit:null, saleVoidAsk:false}); },
       saleStartEdit: function(){ var st = self.state; if (st.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
         var x = st.sales.filter(function(y){ return y.id === st.saleId; })[0];
@@ -2564,7 +2568,7 @@ export class Component extends DCLogic {
       stu: stu,
       rosterRows: rosterRows, importSteps: importSteps, importNow: String((s.importStep||0)+1), importFill: 'width: '+[0,50,100][s.importStep||0]+'%', imp: imp, termInput: s.termInput, effDate: s.effDate,
       onTerm: function(e){ self.setState({termInput:e.target.value}); },
-      onEff: function(e){ self.setState({effDate:e.target.value}); },
+      onEff: function(e){ if (okYMD(e.target.value)) self.setState({effDate:e.target.value}); },
       chooseFile: function(){
         var rd = typeof window !== 'undefined' && window.__shopRead;
         if (!rd){ self.setState({fileChosen:true}); return; }
