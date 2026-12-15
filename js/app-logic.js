@@ -2302,31 +2302,45 @@ export class Component extends DCLogic {
         var ds = s.drawerSince || '2026-09-30';
         var list = s.sales.filter(function(x){ return !x.voided && x.shop === c.k && (c.hand ? (x.date > ds && x.date <= TODAY) : x.date === c.date); })
           .sort(function(a,b){ return (a.date+a.time).localeCompare(b.date+b.time); });
-        var rows = [], heads, tot = 0;
+        var rows = [], shows = [], kinds = [], heads, tot = 0;
         if (c.k === 'u'){
           // เวลา in the Cash Book is the time of the transfer (from the slip); cash rows leave it empty
           heads = ['รหัส','ชื่อสินค้า','ไซส์','ราคา','จำนวน','สด','โอน','เวลา','อ้างอิงการโอน'];
           list.forEach(function(x){ var rem = x.transfer || 0; x.items.forEach(function(i){ var p = PMAP[i.pid], amt = i.qty*i.price, tr = Math.min(amt, rem); rem -= tr; tot += amt;
             rows.push([x.code || '', p.name, p.size || '', String(i.price), String(i.qty), amt-tr ? String(amt-tr) : '', tr ? String(tr) : '', tr ? (x.transferTime || x.time || '') : '', tr && x.transferTime ? 'สลิป '+x.transferTime : '']); }); });
         } else {
-          heads = ['เลขที่บันทึก','รายการ','ราคา','จำนวน','สด','โอน','หมายเหตุ','หมวด'];
-          var M = {}, ord = [];
-          list.forEach(function(x){ x.items.forEach(function(i){ var p = PMAP[i.pid], k = p.name+'|'+i.price; if (!M[k]){ M[k] = {name:p.name, price:i.price, q:0, who:[]}; ord.push(k); } M[k].q += i.qty; tot += i.qty*i.price; if (M[k].who.indexOf(x.seller) < 0) M[k].who.push(x.seller); }); });
-          ord.forEach(function(k){ var r = M[k]; rows.push(['', r.name, String(r.price), String(r.q), String(r.q*r.price), '', r.who.join(', ')+' ขาย', 'ขายเครื่องเขียน']); });
+          // Same layout as the month sheets of Stationary.xlsx: the date on the day's first row, notebooks first
+          // with their own total, then everything else with its total, and a blank row between days.
+          heads = ['วัน เดือน ปี','รายการ','ราคา','จำนวน','รวม','สถานะ'];
+          var days = [], byDay = {};
+          list.forEach(function(x){ if (!byDay[x.date]){ byDay[x.date] = {M:{}, ord:[]}; days.push(x.date); } var D = byDay[x.date];
+            x.items.forEach(function(i){ var p = PMAP[i.pid], nm = String(p.name).split(' · ')[0], k = nm+'|'+i.price;
+              if (!D.M[k]){ D.M[k] = {name:nm, price:i.price, q:0}; D.ord.push(k); } D.M[k].q += i.qty; tot += i.qty*i.price; }); });
+          days.sort().forEach(function(d, di){
+            if (di) { rows.push(['', '', '', '', '', '']); shows.push(['', '', '', '', '', '']); kinds.push('gap'); }
+            var D = byDay[d], first = true, groups = [[], []];
+            D.ord.forEach(function(k){ groups[/^สมุด/.test(D.M[k].name) ? 0 : 1].push(D.M[k]); });
+            groups.forEach(function(g, gi){ if (!g.length) return; var q = 0, sum = 0;
+              g.forEach(function(r){ q += r.q; sum += r.q*r.price;
+                rows.push([first ? d : '', r.name, String(r.price), String(r.q), String(r.q*r.price), '']);
+                shows.push([first ? thD2(d) : '', r.name, String(r.price), String(r.q), String(r.q*r.price), '']); kinds.push('item'); first = false; });
+              var lab = gi === 0 ? 'ยอดเงินรวม สมุด' : 'ยอดเงินรวม อุปกรณ์การศึกษา';
+              rows.push(['', lab, '', String(q), String(sum), '']); shows.push(['', lab, '', String(q), String(sum), '']); kinds.push('sum'); }); });
         }
-        var NUM = c.k === 'u' ? [3,4,5,6] : [2,3,4,5];
+        var NUM = c.k === 'u' ? [3,4,5,6] : [2,3,4];
         var cells = heads.map(function(h, i){ return {v:h, cls:'cbc cbh'+(NUM.indexOf(i) >= 0 ? ' n' : '')}; });
-        rows.forEach(function(r){ r.forEach(function(v, i){ cells.push({v:v, cls:'cbc'+(NUM.indexOf(i) >= 0 ? ' n mono' : '')}); }); });
-        var day = c.hand ? TODAY : c.date, table = c.k === 'u' ? 'ยอดขายเครื่องแบบนักเรียน' : 'ค่าสมุดอุปกรณ์ / รายรับอื่น ๆ';
+        (c.k === 'u' ? rows : shows).forEach(function(r, ri){ var kd = kinds[ri] || ''; r.forEach(function(v, i){ cells.push({v:v, cls:'cbc'+(NUM.indexOf(i) >= 0 ? ' n mono' : '')+(kd === 'sum' ? ' cbtot' : (kd === 'gap' ? ' cbgap' : ''))}); }); });
+        var day = c.hand ? TODAY : c.date, table = c.k === 'u' ? 'ยอดขายเครื่องแบบนักเรียน' : '';
         var title = c.hand ? 'นำส่งเงินเครื่องเขียน' : (c.k === 'u' ? 'คัดลอกเครื่องแบบ' : 'คัดลอกเครื่องเขียน')+' '+thD2(c.date);
-        var sub = (c.hand ? 'ขายตั้งแต่ '+thD2(addDays(ds, 1))+' ถึง '+thD2(TODAY)+', ' : '')+'วางในตาราง '+table+' แผ่น '+sheet(day)+' ของ Cash Book';
+        var mon = EN[Number(day.split('-')[1])-1];
+        var sub = (c.hand ? 'ขายตั้งแต่ '+thD2(addDays(ds, 1))+' ถึง '+thD2(TODAY)+', ' : '')+(c.k === 'u' ? 'วางในตาราง '+table+' แผ่น '+sheet(day)+' ของ Cash Book' : 'วางที่ช่อง วัน เดือน ปี แถวว่างถัดไป แผ่น '+mon+' ของ Stationary.xlsx');
         var empty = rows.length === 0;
-        return {open:true, title:title, sub:sub, cells:cells, gridCls:'cbt '+c.k, empty:empty, has:!empty, count: rows.length+' แถว', total: baht(tot), totLabel: c.hand ? 'เงินที่นำส่ง' : 'รวม',
+        return {open:true, title:title, sub:sub, cells:cells, gridCls:'cbt '+c.k, empty:empty, has:!empty, count: (c.k === 'u' ? rows.length : kinds.filter(function(k){ return k === 'item'; }).length)+(c.k === 'u' ? ' แถว' : ' รายการ'), total: baht(tot), totLabel: c.hand ? 'เงินที่นำส่ง' : 'รวม',
           goLabel: c.hand ? 'คัดลอกและนำส่ง' : 'คัดลอก', goCls: 'btn'+(empty ? ' dis' : ''),
           close: function(){ self.setState({cpv:null}); },
           go: function(){ if (empty){ self.flash('ไม่มีรายการ'); return; } var txt = rows.map(function(r){ return r.join('\t'); }).join('\n'); try { navigator.clipboard.writeText(txt); } catch(e){}
             if (c.hand){ self.setState({cpv:null, drawerSince:TODAY}); self.flash('คัดลอก '+rows.length+' แถวและบันทึกนำส่ง '+baht(tot)+' แล้ว'); }
-            else { self.setState({cpv:null}); self.flash('คัดลอก '+rows.length+' แถวแล้ว วางในแผ่น '+sheet(day)+' ได้เลย'); } }};
+            else { self.setState({cpv:null}); self.flash('คัดลอก '+rows.length+' แถวแล้ว วางในแผ่น '+(c.k === 'u' ? sheet(day) : mon)+' ได้เลย'); } }};
       })(),
       memo: (function(){
         if (!s.memoOpen) return {open:false, rows:[], sum:[], poRows:[]};
