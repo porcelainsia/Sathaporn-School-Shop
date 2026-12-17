@@ -1765,7 +1765,8 @@ export class Component extends DCLogic {
                 tgCls:'shtg two'+(info.shelf <= 0 ? ' z' : (lo ? ' low' : '')), aria:(p.short || p.name)+' บนชั้น '+info.shelf+' จาก '+info.cap, open: openEditFor(p)});
             }
           }
-          shelf.tiers.push({first: r === 0, gname: g.name, gmeta: shopU ? tot+(g.items[0] && g.items[0].part === 'set' ? ' ชุด' : ' ตัว') : '', cls:'shtr'+(r === 0 ? ' g1' : '')+(shopU ? ' u' : ''), cols:'grid-template-columns:repeat('+per+',minmax(0,1fr))', slots:slots});
+          var gg = shopU && g.items[0] ? g.items[0].gender : '';
+          shelf.tiers.push({first: r === 0, gname: g.name, gxCls: 'shgx'+(gg === 'girl' ? ' gf' : (gg === 'boy' ? ' gm' : '')), gxAria: gg === 'girl' ? 'หญิง' : (gg === 'boy' ? 'ชาย' : ''), gmeta: shopU ? tot+(g.items[0] && g.items[0].part === 'set' ? ' ชุด' : ' ตัว') : '', cls:'shtr'+(r === 0 ? ' g1' : '')+(shopU ? ' u' : ''), cols:'grid-template-columns:repeat('+per+',minmax(0,1fr))', slots:slots});
         }
       });
       if (!shopU){
