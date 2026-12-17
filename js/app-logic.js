@@ -43,6 +43,106 @@ var RX_SAMPLE = {store:'Makro', date:'2026-10-22', no:'004912238871', total:508,
 var SEED_PULLS = DATA.pulls;
 var SEED_SHELF = DATA.shelf;
 var RX_STORES = ['Makro',"Lotus's",'Big C','OfficeMate','B2S','7-Eleven'];
+/* ===== shelf view drawings: stationery baskets and folded uniforms, as SVG strings ===== */
+function shelfArt(it){
+ const f=Math.min(1,it.sh/Math.max(1,it.cap)), W=150;
+ if(it.art==='pen'||it.art==='pencil'){ const k=Math.max(1,Math.round(f*9)); let s='';
+  for(let i=0;i<k;i++){ const x=30+i*10+(i%2?2:0), h=58+((i*37)%14), r=((i*53)%11)-5;
+   s+= it.art==='pen' ? `<g transform="rotate(${r} ${x} 96)"><rect x="${x-3}" y="${96-h}" width="6" height="${h}" rx="3" fill="#F3F6F8" stroke="#B9C4CC"/><rect x="${x-3}" y="${96-h}" width="6" height="12" rx="3" fill="${it.c}"/><rect x="${x+2}" y="${96-h+6}" width="2" height="20" rx="1" fill="${it.c}"/></g>`
+     : `<g transform="rotate(${r} ${x} 96)"><rect x="${x-3}" y="${96-h}" width="6" height="${h}" fill="#F2C94C" stroke="#C99A1E" stroke-width=".8"/><rect x="${x-3}" y="${96-h}" width="6" height="7" fill="#E9A3A3"/><rect x="${x-3}" y="${96-h+7}" width="6" height="3" fill="#B8C0C6"/></g>`; }
+  return `<svg width="112" height="84" viewBox="0 0 150 112">${s}<path d="M28 70h94l-6 40H34z" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/><rect x="40" y="82" width="70" height="14" rx="4" fill="#fff" opacity=".7"/></svg>`; }
+ if(it.art==='eraser'){ const k=Math.max(1,Math.round(f*10)); let s=''; for(let i=0;i<k;i++){ const row=Math.floor(i/4), col=i%4, x=24+col*26+(row%2)*13, y=96-row*15;
+  s+=`<rect x="${x}" y="${y-14}" width="24" height="14" rx="3" fill="#fff" stroke="#AEB9C2"/><rect x="${x}" y="${y-14}" width="11" height="14" rx="3" fill="#7DB3E8"/>`; }
+  return `<svg width="112" height="84" viewBox="0 0 150 112"><rect x="16" y="98" width="118" height="12" rx="4" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/>${s}</svg>`; }
+ if(it.art==='ruler'){ const k=Math.max(1,Math.round(f*8)); let s=''; for(let i=0;i<k;i++){ const x=36+i*10, r=-14+i*4;
+  s+=`<g transform="rotate(${r} ${x} 100)"><rect x="${x-5}" y="22" width="10" height="80" rx="2" fill="rgba(170,215,235,.75)" stroke="#7FB3C9"/>${[0,1,2,3,4,5,6].map(j=>`<line x1="${x-5}" x2="${x-1}" y1="${30+j*10}" y2="${30+j*10}" stroke="#4E88A1" stroke-width="1"/>`).join('')}</g>`; }
+  return `<svg width="112" height="84" viewBox="0 0 150 112">${s}<path d="M32 78h86v32H32z" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/></svg>`; }
+ if(it.art==='rope'){ const k=Math.max(1,Math.round(f*5)); let s=''; for(let i=0;i<k;i++){ const x=40+(i%3)*34, y=96-Math.floor(i/3)*26;
+  s+=`<ellipse cx="${x}" cy="${y-12}" rx="18" ry="13" fill="#F4E6C6" stroke="#C7A86A" stroke-width="2"/><ellipse cx="${x}" cy="${y-12}" rx="10" ry="7" fill="none" stroke="#C7A86A" stroke-width="2"/><ellipse cx="${x}" cy="${y-12}" rx="3.5" ry="2.5" fill="#C7A86A"/>`; }
+  return `<svg width="112" height="84" viewBox="0 0 150 112">${s}</svg>`; }
+ if(it.art==='book'){ const k=Math.max(1,Math.round(f*9)); let s=''; for(let i=0;i<k;i++){ const y=104-i*it.t*1.25, off=((i*29)%7)-3;
+  s+=`<rect x="${30+off}" y="${y-it.t}" width="90" height="${it.t}" rx="1.5" fill="${i%2?it.c:'#fff'}" stroke="${it.c}" stroke-width="1.2"/>`; }
+  return `<svg width="112" height="84" viewBox="0 0 150 112">${s}</svg>`; }
+
+ const SV=(inner)=>`<svg width="112" height="84" viewBox="0 0 150 112">${inner}</svg>`;
+ const k=(m)=>Math.max(1,Math.round(f*m));
+ if(it.art==='box'){ let s=''; for(let i=0;i<k(10);i++){ const row=Math.floor(i/4), col=i%4, x=24+col*26+(row%2)*13, y=96-row*16; s+=`<rect x="${x}" y="${y-15}" width="22" height="15" rx="3" fill="${it.c}" stroke="rgba(0,0,0,.25)"/><circle cx="${x+11}" cy="${y-7.5}" r="3" fill="#fff" opacity=".8"/>`; }
+  return SV(`<rect x="16" y="98" width="118" height="12" rx="4" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/>${s}`); }
+ if(it.art==='bottle'){ let s=''; for(let i=0;i<k(8);i++){ const x=30+(i%4)*24, y=96-Math.floor(i/4)*0; const yy=y-(Math.floor(i/4))*0; s+=`<g transform="translate(${x+(Math.floor(i/4))*12},${-Math.floor(i/4)*0})"><rect x="0" y="${yy-40}" width="16" height="40" rx="4" fill="#fff" stroke="#9AA8B2"/><rect x="4" y="${yy-50}" width="8" height="12" rx="2" fill="#3F7FD0"/><rect x="2" y="${yy-26}" width="12" height="12" fill="#D6E7F7"/></g>`; }
+  return SV(`<rect x="16" y="98" width="118" height="12" rx="4" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/>${s}`); }
+ if(it.art==='card'){ let s=''; for(let i=0;i<k(8);i++){ const y=104-i*5; s+=`<rect x="${34+(i%2)*4}" y="${y-30}" width="76" height="30" rx="3" fill="rgba(210,235,245,.9)" stroke="#8DB8CC"/>`; } return SV(s); }
+ if(it.art==='lanyard'){ let s='<rect x="20" y="10" width="110" height="6" rx="3" fill="#9FB4BF"/>'; for(let i=0;i<k(7);i++){ const x=30+i*14; s+=`<path d="M${x} 16 v54 l7 10 l7-10 v-54" fill="none" stroke="${['#23785F','#2F5FB8','#C8333B'][i%3]}" stroke-width="4"/><rect x="${x+1}" y="80" width="12" height="16" rx="2" fill="#E5ECF0" stroke="#9AA8B2"/>`; } return SV(s); }
+ if(it.art==='woggle'){ let s=''; for(let i=0;i<k(8);i++){ const x=34+(i%4)*27, y=92-Math.floor(i/4)*20; s+=`<ellipse cx="${x}" cy="${y}" rx="11" ry="8" fill="none" stroke="${it.c}" stroke-width="5"/>`; }
+  return SV(`<rect x="16" y="98" width="118" height="12" rx="4" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/>${s}`); }
+ if(it.art==='pin'){ let s='<rect x="28" y="30" width="94" height="70" rx="6" fill="#fff" stroke="#AEB9C2"/>'; for(let i=0;i<k(9);i++){ const x=44+(i%3)*30, y=46+Math.floor(i/3)*20; s+=`<circle cx="${x}" cy="${y}" r="7" fill="${it.c}" stroke="#8A6A10" stroke-width="1"/><circle cx="${x}" cy="${y}" r="2.5" fill="#fff"/>`; } return SV(s); }
+ if(it.art==='scarf'){ let s=''; for(let i=0;i<k(7);i++){ const y=104-i*8; s+=`<path d="M30 ${y} L120 ${y} L75 ${y-12} Z" fill="${i%2?it.c:it.c2}" stroke="rgba(0,0,0,.2)"/>`; } return SV(s); }
+ if(it.art==='hat'){ let s=''; for(let i=0;i<k(4);i++){ const x=40+(i%2)*56, y=100-Math.floor(i/2)*28; s+=`<ellipse cx="${x}" cy="${y}" rx="26" ry="6" fill="${it.c}" stroke="rgba(0,0,0,.25)"/><path d="M${x-15} ${y-2} q15 -26 30 0 z" fill="${it.c}" stroke="rgba(0,0,0,.25)"/><rect x="${x-15}" y="${y-8}" width="30" height="4" fill="${it.c2}"/>`; } return SV(s); }
+}
+
+function fold(kind,y,i){
+ const w=84,x=8, hh=9;
+ const C={girl:['#FFFFFF','#2E4A8C'],boy:['#FFFFFF','#9AA8B2'],pe:['#5FA8D3','#2E6E99'],skirt:['#2E4A8C','#1F3566'],pants:['#4A5A6A','#34404C'],pepants:['#2F3A4A','#E5B92E'],kgg:['#F4F7FA','#D85C8A'],kgb:['#F4F7FA','#3D6FB8'],kgpe:['#7CC4A4','#2E7D5B']}[kind];
+ const sh=(i%2)?1.5:-1;
+ let s=`<g transform="translate(${sh},0)"><rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="3" fill="${C[0]}" stroke="rgba(30,40,55,.28)" stroke-width="1"/>`;
+ if(kind==='girl'||kind==='boy'||kind==='kgg'||kind==='kgb') s+=`<line x1="${x+w/2}" y1="${y+1}" x2="${x+w/2}" y2="${y+hh-1}" stroke="rgba(30,40,55,.18)"/>`;
+ if(kind==='skirt') s+=[1,2,3,4,5,6].map(k=>`<line x1="${x+k*12}" y1="${y+1}" x2="${x+k*12}" y2="${y+hh-1}" stroke="rgba(255,255,255,.22)"/>`).join('');
+ if(kind==='pepants') s+=`<rect x="${x+4}" y="${y+3}" width="${w-8}" height="2" fill="${C[1]}"/>`;
+ return s+'</g>';
+}
+function face(kind,y){ // the top garment shows its face: collar, pocket, tie
+ const x=8,w=84,hh=30;
+ const C={girl:['#FFFFFF','#2E4A8C'],boy:['#FFFFFF','#9AA8B2'],pe:['#5FA8D3','#2E6E99'],skirt:['#2E4A8C','#1F3566'],pants:['#4A5A6A','#34404C'],pepants:['#2F3A4A','#E5B92E'],kgg:['#F4F7FA','#D85C8A'],kgb:['#F4F7FA','#3D6FB8'],kgpe:['#7CC4A4','#2E7D5B']}[kind];
+ let s=`<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="4" fill="${C[0]}" stroke="rgba(30,40,55,.3)"/>`;
+ const cx=x+w/2;
+ if(kind==='girl'||kind==='kgg') s+=`<path d="M${cx-16} ${y} L${cx} ${y+12} L${cx+16} ${y}" fill="${C[1]}" opacity=".9"/><path d="M${cx-4} ${y+10} l4 8 l4-8z" fill="${kind==='girl'?'#2E4A8C':C[1]}"/>`;
+ if(kind==='boy'||kind==='kgb') s+=`<path d="M${cx-14} ${y} L${cx} ${y+9} L${cx+14} ${y}" fill="none" stroke="${C[1]}" stroke-width="2"/><line x1="${cx}" y1="${y+9}" x2="${cx}" y2="${y+hh-2}" stroke="#C9D2D9"/><rect x="${x+12}" y="${y+12}" width="14" height="10" rx="2" fill="none" stroke="#C9D2D9"/>${kind==='kgb'?`<rect x="${x}" y="${y+hh-7}" width="${w}" height="7" rx="3" fill="${C[1]}"/>`:''}`;
+ if(kind==='kgg') s+=`<rect x="${x}" y="${y+hh-7}" width="${w}" height="7" rx="3" fill="#2E4A8C"/>`;
+ if(kind==='pe'||kind==='kgpe') s+=`<path d="M${cx-12} ${y} q12 10 24 0" fill="none" stroke="${C[1]}" stroke-width="3"/><rect x="${x+w-22}" y="${y+10}" width="10" height="10" rx="5" fill="#fff" opacity=".85"/>`;
+ if(kind==='kgpe') s+=`<rect x="${x}" y="${y+hh-7}" width="${w}" height="7" rx="3" fill="#2F3A4A"/>`;
+ if(kind==='skirt') s+=`<rect x="${x}" y="${y}" width="${w}" height="7" rx="3" fill="${C[1]}"/>`+[1,2,3,4,5,6].map(k=>`<line x1="${x+k*12}" y1="${y+8}" x2="${x+k*12-2}" y2="${y+hh-2}" stroke="rgba(255,255,255,.28)"/>`).join('');
+ if(kind==='pants'||kind==='pepants') s+=`<rect x="${x}" y="${y}" width="${w}" height="7" rx="3" fill="${C[1]}"/><line x1="${cx}" y1="${y+8}" x2="${cx}" y2="${y+hh-2}" stroke="rgba(255,255,255,.25)"/>${kind==='pepants'?`<rect x="${x+3}" y="${y+8}" width="3" height="${hh-10}" fill="#E5B92E"/><rect x="${x+w-6}" y="${y+8}" width="3" height="${hh-10}" fill="#E5B92E"/>`:''}`;
+ return s;
+}
+function stack(kind,n){
+ const H=104;
+ if(!n) return `<svg width="100" height="${H}" viewBox="0 0 100 ${H}"><rect x="8" y="${H-34}" width="84" height="30" rx="4" fill="none" stroke="#C9D3DA" stroke-dasharray="3 4" opacity=".7"/></svg>`;
+ const layers=Math.min(7,Math.max(0,Math.ceil(n/3)-1));
+ let s='',y=H-4;
+ for(let i=0;i<layers;i++){ y-=9; s+=fold(kind,y,i); }
+ y-=30; s+=face(kind,y);
+ return `<svg width="100" height="${H}" viewBox="0 0 100 ${H}">${s}</svg>`;
+}
+
+
+function svgUri(svg){ svg = svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '); return "background-image:url('data:image/svg+xml,"+encodeURIComponent(svg).replace(/'/g,'%27').replace(/\(/g,'%28').replace(/\)/g,'%29')+"')"; }
+// how a stationery item is drawn on the shelf, from its name and icon
+function shelfKind(p){
+  var n = [p.name, p.grp, p.short].join(' '), ic = p.icon;
+  if (/วอกเกิ้ล/.test(n)) return {art:'woggle', c: /หนัง/.test(n) ? '#8A5A35' : '#8D99A6'};
+  if (/เข็ม/.test(n)) return {art:'pin', c: /หมวก/.test(n) ? '#B7C0C8' : '#E2B93B'};
+  if (/ผ้าพันคอ/.test(n)) return {art:'scarf', c:'#E5B92E', c2: /สำรอง/.test(n) ? '#3D5FA8' : '#2E7D5B'};
+  if (/หมวก/.test(n)) return {art:'hat', c: /เนตร/.test(n) ? '#2E4A8C' : '#2F6B4F', c2:'#E5B92E'};
+  if (/เชือก/.test(n)) return {art:'rope'};
+  if (/กบ/.test(n)) return {art:'box', c:'#E9785B'};
+  if (/น้ำยา/.test(n)) return {art:'bottle'};
+  if (/ยางลบ/.test(n)) return /ใหญ่/.test(n) ? {art:'box', c:'#F2F4F6'} : {art:'eraser'};
+  if (/ไม้บรรทัด/.test(n) || ic === 'ruler') return {art:'ruler'};
+  if (/ปากกา/.test(n) || ic === 'pen') return {art:'pen', c: /แดง/.test(n) ? '#C8333B' : (/ดำ/.test(n) ? '#2A2F36' : '#2F5FB8')};
+  if (/ดินสอ/.test(n) || ic === 'pencil') return {art:'pencil'};
+  if (/ซอง|บัตร/.test(n) && !/สาย/.test(n)) return {art:'card'};
+  if (/สาย/.test(n)) return {art:'lanyard'};
+  if (/สมุด/.test(n) || ic === 'book' || ic === 'paper') return {art:'book', c: /หนา/.test(n) ? '#E39B4C' : (/การบ้าน/.test(n) ? '#8C7BD1' : (/วาด/.test(n) ? '#5BB08A' : '#6FB3D9')), t: /หนา/.test(n) ? 9 : (/วาด/.test(n) ? 4 : 6)};
+  return {art:'box', c:'#C9D3DA'};
+}
+// how a uniform item is drawn folded on the shelf, from its id
+function foldKind(p){
+  var id = p.id;
+  if (/^shirt_f/.test(id)) return 'girl'; if (/^shirt_m/.test(id)) return 'boy'; if (/^pe_shirt/.test(id)) return 'pe';
+  if (/^skirt/.test(id)) return 'skirt'; if (/^pants_m/.test(id)) return 'pants'; if (/^pe_pants/.test(id)) return 'pepants';
+  if (/^kg_girl/.test(id)) return 'kgg'; if (/^kg_boy/.test(id)) return 'kgb'; if (/^kg_pe/.test(id)) return 'kgpe';
+  return p.part === 'bottom' ? 'pants' : (p.part === 'set' ? 'kgpe' : 'boy');
+}
+
 function bn(v){ v = String(v == null ? '' : v); var u = v.charAt(0) === '฿'; return {n: u ? v.slice(1) : v, u: u}; }
 function itemLabel(id){ var p = PMAP[id]; return p.size ? p.name+' #'+p.size : p.name; }
 
@@ -260,7 +360,7 @@ export class Component extends DCLogic {
       importStep:0, fileChosen:false, termInput:'2/2569', effDate:TODAY, doneTerm:'', doneEff:'',
       staff:DATA.staff, newStaff:'',
       devices:DATA.devices, myDevice:DATA.deviceId, dvName:null, dvNameVal:'', dvOut:null,
-      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, csOpen:false, csVals:{}, csDate:null, csQ:'', npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
+      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, shelfTab:{}, shelfCap:{}, shFillAsk:false, csOpen:false, csVals:{}, csDate:null, csQ:'', npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
       transferEmail:'', transferStep:0, toast:''
     };
   }
@@ -1623,7 +1723,91 @@ export class Component extends DCLogic {
     var tlSave = function(fold, hi){ try { localStorage.setItem('tlPrefs', JSON.stringify({fold:fold, hi:hi})); } catch(e){} };
     var tlSetFold = function(k, v){ var f = Object.assign({}, self.state.tlFold||{}); if (v) f[k] = 1; else delete f[k]; self.setState({tlFold:f}); tlSave(f, self.state.tlHi||{}); };
     var tlHiN = Object.keys(tlHi).filter(function(id){ return PMAP[id] && PMAP[id].shop === (shopU ? 'u' : 's'); }).length;
-    var stockView = [['grid','คงเหลือ'],['tl','ไทม์ไลน์']].map(function(v){ var on = (s.stockView||'grid') === v[0]; return {label:v[1], cls:'segb'+(on ? ' on' : ''), pick:function(){ self.setState({stockView:v[0]}); }}; });
+    var stockView = [['shelf','ชั้นวาง'],['grid','คงเหลือ'],['tl','ไทม์ไลน์']].map(function(v){ var on = (s.stockView||'shelf') === v[0]; return {label:v[1], cls:'segb'+(on ? ' on' : ''), pick:function(){ self.setState({stockView:v[0]}); }}; });
+    // shelf view: the shop drawn as shelves. Stationery: two shelves (general and scout), 4 baskets per ชั้น, plus the storeroom
+    // ลัง from store receipts. Uniform: one shelf per category, 8 folded stacks per ชั้น, no storeroom.
+    var shOn = (s.stockView||'shelf') === 'shelf';
+    var shelf = {on: shOn, tabs: [], tiers: [], crates: [], u: shopU, s: !shopU};
+    if (shOn){
+      var shKey = s.shelfTab && s.shelfTab[shopU ? 'u' : 's'];
+      var shDefs = shopU ? [['top','เสื้อ','shirt'],['bottom','ท่อนล่าง','pants'],['set','ชุดเต็มตัว','set']] : [['gen','ชั้นทั่วไป','pencil'],['scout','ชั้นลูกเสือ','scissors']];
+      if (!shKey || !shDefs.some(function(d){ return d[0] === shKey; })) shKey = shDefs[0][0];
+      var shItems = function(k){ return PRODUCTS.filter(function(p){ return p.shop === (shopU ? 'u' : 's') && !p.mergedInto && (shopU ? p.part === k : ((p.cat === 'tools') === (k === 'scout'))); }); };
+      // stationery: what is in the storeroom = packs bought minus packs taken to the shelf, per brand
+      var stInfo = function(p){
+        var br = {}, keys = [];
+        (s.costs||[]).forEach(function(c){ if (c.pid !== p.id) return; var k = brandKey(c); if (!br[k]){ br[k] = {k:k, code:c.code||'', bought:0, pulled:0, per:1, label:c.label||c.desc||''}; keys.push(k); } if (c.cost){ br[k].bought += Number(c.qty)||0; br[k].per = Number(c.per)||br[k].per; } });
+        (s.pulls||[]).forEach(function(u){ if (u.pid === p.id && br[u.key]) br[u.key].pulled += Number(u.packs)||0; });
+        var room = 0, list = keys.map(function(k){ var b = br[k]; b.left = Math.max(0, b.bought - b.pulled); room += b.left * b.per; return b; });
+        var total = s.stock[p.id]||0, onKey = (s.shelf||{})[p.id], onB = onKey && br[onKey];
+        var shelfN = Math.max(0, total - room), cap = (s.shelfCap||{})[p.id] || (onB && onB.per > 1 ? onB.per : 0) || 20;
+        return {known: keys.length > 0, room: Math.min(room, total), shelf: list.length ? shelfN : total, cap: cap, brands: list, onKey: onKey};
+      };
+      var lowShelf = function(i){ return i.shelf < i.cap / 2; };
+      var pullOne = function(p, info){
+        var b = info.brands.filter(function(x){ return x.k === info.onKey && x.left > 0; })[0] || info.brands.filter(function(x){ return x.left > 0; })[0];
+        if (!b) return null;
+        var u = {id:'u'+Date.now().toString(36)+Math.floor(Math.random()*1e3), pid:p.id, key:b.k, code:b.code, date:TODAY, packs:1};
+        return {rec:u, key:b.k};
+      };
+      shelf.tabs = shDefs.map(function(d){
+        var its = shItems(d[0]), on = d[0] === shKey, total = 0, warn = 0;
+        its.forEach(function(p){ if (shopU){ var n = s.stock[p.id]||0; total += n; if (n > 0 && n <= 5) warn++; } else { var i = stInfo(p); if (lowShelf(i) && i.room > 0) warn++; } });
+        return {label:d[1], cls:'shtab'+(on ? ' on' : ''), meta: shopU ? total+' ตัว' : its.length+' รายการ', warn: warn ? (shopU ? 'ใกล้หมด ' : 'เติม ')+warn : '', hasWarn: warn > 0,
+          giCls:'gico', icoM: iconFlags(d[2]).icoM, pick:function(){ var t = Object.assign({}, self.state.shelfTab||{}); t[shopU ? 'u' : 's'] = d[0]; self.setState({shelfTab:t}); }}; });
+      var shDef = shDefs.filter(function(d){ return d[0] === shKey; })[0];
+      shelf.sign = shopU ? 'ชั้น'+shDef[1] : shDef[1];
+      shelf.title = shopU ? 'ชั้นวางเครื่องแบบ' : 'ชั้นวางหน้าร้าน'; shelf.hint = shopU ? 'แตะไซส์เพื่อดูหรือแก้ไข' : 'แตะสินค้าเพื่อดูหรือแก้ไข';
+      shelf.wrapCls = shopU ? 'shwrap' : 'shwrap wst';
+      shelf.leg1 = 'มีของ'; shelf.leg2 = shopU ? 'ใกล้หมด (5 ตัวหรือน้อยกว่า)' : 'ต่ำกว่าครึ่งของที่ควรมี ควรเติม'; shelf.leg3 = shopU ? 'ความสูงของกองผ้าแทนจำนวนที่มี' : 'ตัวเลขบนป้าย: มีบนชั้น / ควรมี';
+      var vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+      if (typeof window !== 'undefined' && !window.__shRz){ window.__shRz = 1; window.addEventListener('resize', function(){ clearTimeout(window.__shRzT); window.__shRzT = setTimeout(function(){ self.setState({vw: window.innerWidth}); }, 150); }); }
+      var per = shopU ? (vw > 1180 ? 8 : (vw > 760 ? 6 : 4)) : (vw > 760 ? 4 : 2), groups = [], gby = {}, needList = [];
+      var tagName = function(p){ var base = p.short || String(p.name).split(' · ')[0]; if (p.cat === 'tools' && p.grp){ var t = String(p.name).split(' · ')[0].replace(p.grp, '').trim(); if (t) return t; } return base; };
+      shItems(shKey).forEach(function(p){ var g = shopU ? p.name : (p.grp || 'อื่นๆ'); if (!gby[g]){ gby[g] = {name:g, items:[]}; groups.push(gby[g]); } gby[g].items.push(p); });
+      groups.forEach(function(g){
+        var tot = 0; g.items.forEach(function(p){ tot += s.stock[p.id]||0; });
+        for (var r = 0; r < g.items.length; r += per){
+          var slots = [];
+          for (var i = 0; i < per; i++){
+            var p = g.items[r+i];
+            if (!p){ slots.push({blank:true, add: !shopU && r+i === g.items.length, item:false}); continue; }
+            if (shopU){
+              var n = s.stock[p.id]||0;
+              slots.push({item:true, blank:false, add:false, artCls:'shart u', art: svgUri(stack(foldKind(p), n)), name:'#'+p.size, q:String(n), qCap:'', price:'', two:false,
+                tgCls:'shtg one'+(n === 0 ? ' z' : (n <= 5 ? ' low' : '')), aria:itemLabel(p.id)+' เหลือ '+n, open: openEditFor(p)});
+            } else {
+              var info = stInfo(p), k = shelfKind(p), lo = lowShelf(info);
+              if (lo && info.room > 0) needList.push({p:p, info:info});
+              var it = Object.assign({sh: info.shelf, cap: info.cap}, k);
+              slots.push({item:true, blank:false, add:false, art: svgUri(shelfArt(it)), artCls:'shart'+(info.shelf ? '' : ' none'), name: tagName(p), q:String(info.shelf), qCap:' / '+info.cap, price: baht(s.prices[p.id]||0), two:true,
+                tgCls:'shtg two'+(lo ? ' low' : ''), aria:(p.short || p.name)+' บนชั้น '+info.shelf+' จาก '+info.cap, open: openEditFor(p)});
+            }
+          }
+          shelf.tiers.push({first: r === 0, gname: g.name, gmeta: shopU ? tot+' ตัว' : '', cls:'shtr'+(r === 0 ? ' g1' : '')+(shopU ? ' u' : ''), cols:'grid-template-columns:repeat('+per+',minmax(0,1fr))', slots:slots});
+        }
+      });
+      if (!shopU){
+        groups.forEach(function(g){
+          var cr = g.items.map(function(p){ var info = stInfo(p); if (!info.known) return null; var lo = lowShelf(info);
+            return {name: tagName(p), n: String(info.room), has: info.room > 0, out: info.room <= 0, cls:'shcr'+(info.room > 0 ? '' : ' out'), up: info.room > 0 && lo,
+              upAria:'หยิบ '+(p.short || p.name)+' ขึ้นชั้น 1 แพ็ค',
+              pull: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } var r0 = pullOne(p, info); if (!r0){ self.flash('ห้องเก็บหมดแล้ว'); return; }
+                var sh = Object.assign({}, self.state.shelf||{}); if (!sh[p.id]) sh[p.id] = r0.key;
+                self.setState({pulls:[r0.rec].concat(self.state.pulls||[]), shelf:sh}); self.flash('หยิบ '+(p.short || p.name)+' ขึ้นชั้น 1 แพ็คแล้ว'); }}; }).filter(Boolean);
+          if (cr.length) shelf.crates.push({name:g.name, list:cr});
+        });
+        shelf.hasCrates = shelf.crates.length > 0; shelf.noCrates = !shelf.hasCrates; shelf.storeSub = 'ลังของ'+shDef[1];
+        var nn = needList.length;
+        shelf.fillLabel = nn ? 'เติมชั้นวาง ('+nn+')' : 'เติมชั้นวาง'; shelf.fillCls = 'btn shb'+(nn ? '' : ' dis')+(s.shFillAsk ? ' ask' : '');
+        if (s.shFillAsk && nn) shelf.fillLabel = 'กดอีกครั้ง: หยิบ '+nn+' แพ็ค';
+        shelf.fill = function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (!nn){ self.flash('ไม่มีสินค้าที่ต้องเติม'); return; }
+          if (!self.state.shFillAsk){ self.setState({shFillAsk:true}); return; }
+          var add = [], sh = Object.assign({}, self.state.shelf||{});
+          needList.forEach(function(x){ var r0 = pullOne(x.p, x.info); if (r0){ add.push(r0.rec); if (!sh[x.p.id]) sh[x.p.id] = r0.key; } });
+          self.setState({pulls:add.concat(self.state.pulls||[]), shelf:sh, shFillAsk:false}); self.flash('หยิบขึ้นชั้นแล้ว '+add.length+' แพ็ค'); };
+      }
+    }
     var stockCols = colsDef.map(function(c){
       var groups = [], by = {}, total = 0;
       PRODUCTS.filter(function(p){ return p.shop===(shopU?'u':'s') && (shopU ? p.part===c[0] : p.cat===c[0]); }).forEach(function(p){
@@ -2651,7 +2835,7 @@ export class Component extends DCLogic {
         var bk = self.salesBook(hExport), bills = bk.bills, rows = bk.rows;
         if (!bills.length){ self.flash('ไม่มีรายการตามตัวกรองนี้'); return; }
         self.makeFiles([{fmt:'xlsx', name:'ประวัติการขาย '+thD2(TODAY).replace(/\//g,'-'), sheets:[{name:'รายการขาย', rows:bills, widths:[11,6,11,12,24,7,40,10,9,9,12,14]}, {name:'แยกสินค้า', rows:rows, widths:[11,6,11,12,24,7,24,6,7,7,10,12,8]}]}]); },
-      bd: bd, stockView: stockView, cs: cs, tl: {on: tlOn, off: !tlOn, head: tlHead, cnt: tlCnt, months: tlMonths, range: thD2(TL0)+' ถึง '+thD2(TODAY), none: !tlHead.length,
+      bd: bd, stockView: stockView, shelf: shelf, gridOn: (s.stockView||'shelf') === 'grid', cs: cs, tl: {on: tlOn, off: !tlOn, head: tlHead, cnt: tlCnt, months: tlMonths, range: thD2(TL0)+' ถึง '+thD2(TODAY), none: !tlHead.length,
         hiCls:'btn ghost sm tlhib'+(tlOnlyHi ? ' on' : ''), hiLabel: 'เฉพาะที่ไฮไลต์'+(tlHiN ? ' ('+tlHiN+')' : ''), hiPressed: tlOnlyHi ? 'true' : 'false',
         hiTgl: function(){ if (!tlHiN && !tlOnlyHi){ self.flash('แตะดาวหน้าไซส์เพื่อไฮไลต์ก่อน'); return; } self.setState({tlOnlyHi: !tlOnlyHi}); },
         foldLabel: tlAnyFold ? 'กางทั้งหมด' : 'พับทั้งหมด', foldAll: function(){ var f = Object.assign({}, self.state.tlFold||{}), pre = (shopU ? 'u' : 's')+':';
