@@ -1671,6 +1671,30 @@ export class Component extends DCLogic {
         onQ:function(e){ self.setState({csQ:e.target.value}); },
         onDate:function(e){ if (okYMD(e.target.value)) self.setState({csDate:e.target.value}); },
         close:function(){ self.setState({csOpen:false}); },
+        // a blank paper count sheet: sizes in stock, what the app has, empty boxes to write in (and a spare line per item)
+        print:function(){
+          var st = self.state, esc = function(t){ return String(t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+          var gs = [], gb = {};
+          PRODUCTS.filter(function(p){ return p.shop === csShop && !p.mergedInto && PMAP[p.id]; }).forEach(function(p){
+            var key = shopU ? p.name : (p.cat || 'other');
+            if (!gb[key]){ gb[key] = {name: shopU ? p.name : ((colsDef.filter(function(c){ return c[0] === p.cat; })[0]||[])[1] || 'อื่นๆ'), rows:[]}; gs.push(gb[key]); }
+            var n = st.stock[p.id]||0; if (n > 0) gb[key].rows.push([shopU ? (p.size ? '#'+p.size : p.name) : (p.short || String(p.name).split(' · ')[0]), n]); });
+          var body = gs.map(function(g){ return '<table><caption>'+esc(g.name)+'</caption><thead><tr><th>'+(shopU ? 'ไซส์' : 'รายการ')+'</th><th class="n">ในระบบ</th><th class="n">นับได้</th><th>หมายเหตุ</th></tr></thead><tbody>'+
+            g.rows.map(function(r){ return '<tr><td>'+esc(r[0])+'</td><td class="n">'+r[1]+'</td><td class="box"></td><td></td></tr>'; }).join('')+'<tr class="spare"><td></td><td></td><td class="box"></td><td></td></tr></tbody></table>'; }).join('');
+          var html = '<!doctype html><html><head><meta charset="utf-8"><title>ใบนับสต็อก</title><link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600&display=swap" rel="stylesheet"><style>'+
+            '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Kanit,sans-serif;font-size:11pt;color:#111;margin:0}'+
+            'header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5pt solid #111;padding-bottom:6pt;margin-bottom:10pt}h1{font-size:16pt;margin:0}'+
+            '.meta{display:flex;gap:18pt;font-size:10.5pt}.meta span{display:inline-block;min-width:110pt;border-bottom:1pt dotted #555}'+
+            '.cols{columns:2;column-gap:14pt}table{width:100%;border-collapse:collapse;break-inside:avoid;margin:0 0 10pt}caption{text-align:left;font-weight:600;font-size:11.5pt;padding:0 0 3pt}'+
+            'th{font-size:8.5pt;font-weight:400;color:#555;text-align:left;border-bottom:1pt solid #111;padding:2pt 4pt}td{border-bottom:.6pt solid #bbb;padding:0 4pt;height:19pt}'+
+            '.n{text-align:right;width:44pt}td.box{width:52pt;border:1pt solid #111}th:last-child,td:last-child{width:auto}tr.spare td{color:#999}'+
+            'footer{margin-top:6pt;font-size:8.5pt;color:#666}</style></head><body><header><h1>ใบนับสต็อก'+(shopU ? 'เครื่องแบบ' : 'เครื่องเขียน')+'</h1>'+
+            '<div class="meta">วันที่นับ <span></span> ผู้นับ <span></span></div></header><div class="cols">'+body+'</div>'+
+            '<footer>พิมพ์จากระบบ '+thD2(TODAY)+' '+nowHM()+' น.: ไซส์ที่ยอดในระบบเป็น 0 ไม่ได้พิมพ์ ถ้าเจอของให้เขียนในบรรทัดว่างของแต่ละรายการ</footer></body></html>';
+          var fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+          document.body.appendChild(fr); var dd = fr.contentWindow.document; dd.open(); dd.write(html); dd.close();
+          var fire = function(){ try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch(e){ self.flash('พิมพ์ไม่ได้ในหน้านี้'); } setTimeout(function(){ fr.remove(); }, 60000); };
+          if (dd.fonts && dd.fonts.ready) dd.fonts.ready.then(function(){ setTimeout(fire, 150); }); else setTimeout(fire, 600); },
         go:function(){ var st = self.state, v = st.csVals||{}, ids = Object.keys(v).filter(function(id){ return PMAP[id] && PMAP[id].shop === csShop; });
           if (!ids.length){ self.flash('ยังไม่ได้กรอกจำนวนที่นับได้'); return; }
           var sk = Object.assign({}, st.stock), stamp = Date.now().toString(36), at = nowHM(), recs = [], fixed = 0, d = st.csDate || TODAY;
