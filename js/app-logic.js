@@ -260,7 +260,7 @@ export class Component extends DCLogic {
       importStep:0, fileChosen:false, termInput:'2/2569', effDate:TODAY, doneTerm:'', doneEff:'',
       staff:DATA.staff, newStaff:'',
       devices:DATA.devices, myDevice:DATA.deviceId, dvName:null, dvNameVal:'', dvOut:null,
-      adjusts:DATA.adjusts, sorder:DATA.sorder, npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
+      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
       transferEmail:'', transferStep:0, toast:''
     };
   }
@@ -1586,6 +1586,12 @@ export class Component extends DCLogic {
     var tlPct = function(iso){ return 3 + 94 * Math.max(0, Math.min(1, dayGap(TL0, iso) / TLN)); };
     var tlRec = s.receipts.filter(function(r){ var b = r.batch && s.batches[r.batch]; return !(b && b.voided) && PMAP[r.pid] && PMAP[r.pid].shop === (shopU ? 'u' : 's') && r.date >= TL0; });
     var tlDates = []; tlRec.forEach(function(r){ if (tlDates.indexOf(r.date) < 0) tlDates.push(r.date); }); tlDates.sort();
+    // stock counts: every size checked on a count day, whether it matched or was corrected
+    var tlAdj = (s.adjusts||[]).filter(function(a){ return PMAP[a.pid] && PMAP[a.pid].shop === (shopU ? 'u' : 's') && a.date >= TL0 && a.date <= TODAY; });
+    var cntDates = []; tlAdj.forEach(function(a){ if (cntDates.indexOf(a.date) < 0) cntDates.push(a.date); }); cntDates.sort();
+    var tlCnt = cntDates.map(function(d){ var rs = tlAdj.filter(function(a){ return a.date === d; }), off = rs.filter(function(a){ return a.to !== a.from; }).length, p = tlPct(d);
+      return {pos:'left:'+p+'%', bcls:'tlcnt'+(p < 7 ? ' st' : (p > 93 ? ' en' : '')), date: Number(d.slice(8))+'/'+Number(d.slice(5,7)), meta: off ? 'แก้ '+off : 'ตรงหมด', aria:'นับสต็อก '+thD2(d)+': นับ '+rs.length+' รายการ แก้ '+off,
+        open: function(){ self.setState({cntDay:d}); }}; });
     var tlHead = tlDates.map(function(d, i){ var r = tlRec.filter(function(x){ return x.date === d; })[0], gap = i ? dayGap(tlDates[i-1], d) : 0;
       return {pos:'left:'+tlPct(d)+'%', bcls:'tlbat'+(i % 2 ? ' odd' : '')+(tlPct(d) < 7 ? ' st' : (tlPct(d) > 93 ? ' en' : '')), date: Number(d.slice(8))+'/'+Number(d.slice(5,7)), memo: (r.memo||'').split(',')[0].replace('สถพ ซ ',''), gap: i ? '+'+gap+' วัน' : '', gapCls:'tlgap'+(gap > 40 ? ' w' : ''),
         open: function(){ if (r.batch) self.setState({rcvId:r.batch, rcvDoc:'memo', rcvPid:null}); }}; });
@@ -1595,17 +1601,21 @@ export class Component extends DCLogic {
       var lvl = s.stock[p.id]||0, ev = [];
       s0.sales.forEach(function(x){ if (x.voided || x.date > TODAY) return; x.items.forEach(function(i){ if (i.pid === p.id) ev.push({d:x.date, q:-i.qty}); }); });
       tlRec.forEach(function(r){ if (r.pid === p.id) ev.push({d:r.date, q:r.qty}); });
+      tlAdj.forEach(function(a){ if (a.pid === p.id && a.to !== a.from) ev.push({d:a.date, q:a.to - a.from}); });
       ev.sort(function(a, b){ return b.d.localeCompare(a.d); });
       var spans = [], cur = TODAY;
       for (var k = 0; k < ev.length && cur > TL0; k++){ var d = ev[k].d < TL0 ? TL0 : ev[k].d; if (lvl === 0 && d < cur) spans.push([d, cur]); lvl -= ev[k].q; cur = d; }
       if (cur > TL0 && lvl === 0) spans.push([TL0, cur]);
       spans.reverse(); spans = spans.reduce(function(a, sp){ var l = a[a.length-1]; if (l && dayGap(l[1], sp[0]) <= 1) l[1] = sp[1]; else a.push(sp.slice()); return a; }, []);
       var boxes = tlRec.filter(function(r){ return r.pid === p.id; }).map(function(r){ return {q:r.qty, pos:'left:'+tlPct(r.date)+'%', title:thD2(r.date)+' '+r.memo+' รับ '+r.qty, open:function(){ if (r.batch) self.setState({rcvId:r.batch, rcvDoc:'memo', rcvPid:p.id}); }}; });
+      var cnts = tlAdj.filter(function(a){ return a.pid === p.id; }).map(function(a){ var dq = a.to - a.from;
+        return {pos:'left:'+tlPct(a.date)+'%', cls:'tlc'+(dq > 0 ? ' plus' : (dq < 0 ? ' minus' : ' ok')), q: dq ? (dq > 0 ? '+'+dq : '−'+(-dq)) : '',
+          title:'นับ '+thD2(a.date)+': '+(dq ? a.from+' → '+a.to : 'ตรงกัน ('+a.to+')')+(a.note ? ' ('+a.note+')' : ''), open:function(){ self.setState({cntDay:a.date}); }}; });
       var st = s.stock[p.id]||0, never = !boxes.length;
       var hi = !!tlHi[p.id];
       return {id:p.id, hi:hi, rowCls:'tlrow'+(hi ? ' hi' : ''), starCls:'tlstar'+(hi ? ' on' : ''), starAria:(hi ? 'เลิกไฮไลต์ ' : 'ไฮไลต์ ')+itemLabel(p.id),
         star:function(){ var h = Object.assign({}, self.state.tlHi||{}); if (h[p.id]) delete h[p.id]; else h[p.id] = 1; self.setState({tlHi:h}); tlSave(self.state.tlFold||{}, h); },
-        label: p.shop === 'u' ? (p.size ? '#'+p.size : p.name) : p.name, nameCls:'tlname'+(never ? ' never' : ''), open: openEditFor(p), boxes:boxes,
+        label: p.shop === 'u' ? (p.size ? '#'+p.size : p.name) : p.name, nameCls:'tlname'+(never ? ' never' : ''), open: openEditFor(p), boxes:boxes, cnts:cnts,
         outs: spans.map(function(sp){ return {pos:'left:'+tlPct(sp[0])+'%;width:'+Math.max(0.6, tlPct(sp[1])-tlPct(sp[0]))+'%', title:'หมด '+thD2(sp[0])+' ถึง '+(sp[1] === TODAY ? 'วันนี้' : thD2(sp[1]))+' ('+dayGap(sp[0], sp[1])+' วัน)'}; }),
         stock: st, nowCls: 'tlnow'+(st <= 0 ? ' z' : (isLow(p.id) ? ' l' : ''))};
     };
@@ -2296,6 +2306,18 @@ export class Component extends DCLogic {
       })(),
       cpRange: function(){ self.setState({cpv:{k:'s', range:true, from:TODAY.slice(0,8)+'01', to:TODAY}}); },
       closeAh: function(){ self.setState({askHist:null}); },
+      cntv: (function(){
+        if (!s.cntDay) return {open:false, rows:[], okRows:[]};
+        var d = s.cntDay, rs = (s.adjusts||[]).filter(function(a){ return a.date === d && PMAP[a.pid]; });
+        rs.sort(function(a, b){ var pa = PMAP[a.pid], pb = PMAP[b.pid]; return (pa.shop === pb.shop ? 0 : (pa.shop === 'u' ? -1 : 1)) || String(itemLabel(a.pid)).localeCompare(String(itemLabel(b.pid)), 'th', {numeric:true}); });
+        var off = rs.filter(function(a){ return a.to !== a.from; }), ok = rs.filter(function(a){ return a.to === a.from; }), net = 0;
+        off.forEach(function(a){ net += a.to - a.from; });
+        var row = function(a){ var dq = a.to - a.from; return {name:itemLabel(a.pid), from:String(a.from), to:String(a.to), d: dq ? (dq > 0 ? '+'+dq : '−'+(-dq)) : '', dCls:'cvd'+(dq > 0 ? ' plus' : (dq < 0 ? ' minus' : '')),
+          meta:[a.at ? a.at+' น.' : '', a.by, a.note].filter(Boolean).join(', '), open: function(){ self.setState({cntDay:null}); openEditFor(PMAP[a.pid])(); }}; };
+        return {open:true, title:'นับสต็อก '+thD2(d), sub:'นับ '+rs.length+' รายการ: แก้ '+off.length+', ตรงกัน '+ok.length+(off.length ? ' (สุทธิ '+(net > 0 ? '+' : (net < 0 ? '−' : ''))+Math.abs(net)+' ชิ้น)' : ''),
+          rows: off.map(row), hasRows: off.length > 0, okRows: ok.map(row), hasOk: ok.length > 0, okHead:'ตรงกับในระบบ '+ok.length+' รายการ',
+          close: function(){ self.setState({cntDay:null}); }};
+      })(),
       cpv: (function(){
         var c = s.cpv; if (!c) return {open:false, cells:[]};
         var EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -2560,7 +2582,7 @@ export class Component extends DCLogic {
         var bk = self.salesBook(hExport), bills = bk.bills, rows = bk.rows;
         if (!bills.length){ self.flash('ไม่มีรายการตามตัวกรองนี้'); return; }
         self.makeFiles([{fmt:'xlsx', name:'ประวัติการขาย '+thD2(TODAY).replace(/\//g,'-'), sheets:[{name:'รายการขาย', rows:bills, widths:[11,6,11,12,24,7,40,10,9,9,12,14]}, {name:'แยกสินค้า', rows:rows, widths:[11,6,11,12,24,7,24,6,7,7,10,12,8]}]}]); },
-      bd: bd, stockView: stockView, tl: {on: tlOn, off: !tlOn, head: tlHead, months: tlMonths, range: thD2(TL0)+' ถึง '+thD2(TODAY), none: !tlHead.length,
+      bd: bd, stockView: stockView, tl: {on: tlOn, off: !tlOn, head: tlHead, cnt: tlCnt, months: tlMonths, range: thD2(TL0)+' ถึง '+thD2(TODAY), none: !tlHead.length,
         hiCls:'btn ghost sm tlhib'+(tlOnlyHi ? ' on' : ''), hiLabel: 'เฉพาะที่ไฮไลต์'+(tlHiN ? ' ('+tlHiN+')' : ''), hiPressed: tlOnlyHi ? 'true' : 'false',
         hiTgl: function(){ if (!tlHiN && !tlOnlyHi){ self.flash('แตะดาวหน้าไซส์เพื่อไฮไลต์ก่อน'); return; } self.setState({tlOnlyHi: !tlOnlyHi}); },
         foldLabel: tlAnyFold ? 'กางทั้งหมด' : 'พับทั้งหมด', foldAll: function(){ var f = Object.assign({}, self.state.tlFold||{}), pre = (shopU ? 'u' : 's')+':';
