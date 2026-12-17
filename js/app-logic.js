@@ -354,6 +354,7 @@ export class Component extends DCLogic {
     try { var tl0 = JSON.parse(localStorage.getItem('tlPrefs') || 'null'); if (tl0) this.setState({tlFold:tl0.fold||{}, tlHi:tl0.hi||{}}); } catch(e){}
     var self = this;
     this._onScroll = function(){
+      var tb = document.querySelector('.top'); if (tb){ var th = tb.getBoundingClientRect().height; if (th > 0) document.documentElement.style.setProperty('--toph', Math.round(th)+'px'); }
       var el = document.getElementById('stuband');
       var compact = false;
       if (el){ var r = el.getBoundingClientRect(); var lim = window.innerWidth <= 760 ? 125 : 133; compact = r.bottom < lim; }
