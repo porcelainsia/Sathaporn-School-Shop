@@ -68,11 +68,31 @@ function shelfArt(it){
  return BK(grid(k(12),16,11,4,(x,y)=>`<rect x="${x}" y="${y}" width="16" height="11" rx="2.5" fill="#C9D3DA"/>`));
 }
 function stack(kind,n){
- const C={girl:['#DCE4EB','#B4C2CE','#2E4A8C'],boy:['#DCE4EB','#B4C2CE','#8D9BA8'],pe:['#7FB2DE','#5E97C8','#2E6E99'],skirt:['#3E5A8C','#2E4A72',''],pants:['#55606E','#414B57',''],pepants:['#3A4556','#2C3543','#E5B92E'],kgg:['#F1E3B8','#D9C48A','#D85C8A'],kgb:['#F1E3B8','#D9C48A','#3D6FB8'],kgpe:['#8CCBAE','#5FA886','#2E7D5B']}[kind]||['#DCE4EB','#B4C2CE','#8D9BA8'];
+ // flat folded stacks drawn from the real uniforms: light blue shirts with plaid collars, plaid skirts and shorts,
+ // light blue PE polo with a white collar and navy PE pants, kindergarten sold as a pair (top + plaid bottom)
+ const BL='#9CC4EC', BL2='#7FA9D8', PE='#8EC5EE', PE2='#6FA9DA', NV='#2B3866', NV2='#1F2A50';
+ const PL='url(#pl)';
+ const defs=`<defs><pattern id="pl" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#5A7CC4"/><rect width="16" height="6" fill="#2E4384" opacity=".85"/><rect width="6" height="16" fill="#2E4384" opacity=".55"/><rect y="10" width="16" height="1.2" fill="#E6EDF8" opacity=".6"/><rect x="10" width="1.2" height="16" fill="#E6EDF8" opacity=".6"/></pattern></defs>`;
  const L=Math.min(7,Math.ceil(n/4)), W=80, x=2, H=11; let s='';
- for(let i=0;i<L;i++){const y=86-(i+1)*H; s+=`<rect x="${x}" y="${y}" width="${W}" height="${H-1}" rx="2.5" fill="${C[0]}"/><rect x="${x}" y="${y+H-3}" width="${W}" height="2" fill="${C[1]}"/>`;}
- if(L){const y=86-L*H; if(C[2] && kind!=='pepants') s+=`<path d="M${x+29} ${y}l11 8 11-8" fill="none" stroke="${C[2]}" stroke-width="2.4" stroke-linejoin="round"/>`; else s+=`<rect x="${x+4}" y="${y+1}" width="${W-8}" height="2" fill="${C[2]||C[1]}"/>`;}
- return `<svg width="84" height="88" viewBox="0 0 84 88">${s}</svg>`;
+ const pair=(y,top,top2,bot)=>`<rect x="${x}" y="${y}" width="${W}" height="${H-1}" rx="2.5" fill="${bot}"/><rect x="${x}" y="${y}" width="${W}" height="5" rx="2.5" fill="${top}"/><rect x="${x}" y="${y+4}" width="${W}" height="1.5" fill="${top2}"/>`;
+ const one=(y,c,c2)=>`<rect x="${x}" y="${y}" width="${W}" height="${H-1}" rx="2.5" fill="${c}"/><rect x="${x}" y="${y+H-3}" width="${W}" height="2" fill="${c2}" opacity=".55"/>`;
+ for(let i=0;i<L;i++){ const y=86-(i+1)*H;
+  if(kind==='girl'||kind==='boy') s+=one(y,BL,BL2);
+  else if(kind==='pe') s+=one(y,PE,PE2);
+  else if(kind==='skirt'||kind==='pants') s+=one(y,PL,NV2);
+  else if(kind==='pepants') s+=one(y,NV,NV2)+`<rect x="${x+W-12}" y="${y}" width="3" height="${H-1}" fill="#fff" opacity=".85"/>`;
+  else if(kind==='kgg'||kind==='kgb') s+=pair(y,BL,BL2,PL);
+  else if(kind==='kgpe') s+=pair(y,PE,PE2,NV);
+  else s+=one(y,BL,BL2);
+ }
+ if(L){ const y=86-L*H, cx=x+W/2;
+  if(kind==='girl') s+=`<path d="M${cx-22} ${y}h44l-22 12z" fill="${PL}"/><path d="M${cx-4} ${y+9}h8l-4 10z" fill="${PL}"/>`;
+  else if(kind==='boy'||kind==='kgb') s+=`<path d="M${cx-20} ${y}h12l8 6 8-6h12l-6 6h-28z" fill="${PL}"/>`;
+  else if(kind==='kgg') s+=`<path d="M${cx-18} ${y}q9 9 18 0q9 9 18 0z" fill="#E9F1FB"/>`;
+  else if(kind==='pe'||kind==='kgpe') s+=`<path d="M${cx-12} ${y}l12 8 12-8" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`;
+  else s+=`<rect x="${x}" y="${y}" width="${W}" height="3" rx="1.5" fill="${kind==='pepants'?NV2:'#22336B'}"/>`;
+ }
+ return `<svg width="84" height="88" viewBox="0 0 84 88">${defs}${s}</svg>`;
 }
 
 function svgUri(svg){ svg = svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '); return "background-image:url('data:image/svg+xml,"+encodeURIComponent(svg).replace(/'/g,'%27').replace(/\(/g,'%28').replace(/\)/g,'%29')+"')"; }
@@ -1735,7 +1755,7 @@ export class Component extends DCLogic {
             if (!p){ slots.push({blank:true, add: !shopU && r+i === g.items.length, item:false}); continue; }
             if (shopU){
               var n = s.stock[p.id]||0;
-              slots.push({item:true, blank:false, add:false, artCls:'shart u', art: svgUri(stack(foldKind(p), n)), name:p.size, q: n ? String(n) : 'หมด', qCap: n ? ' ตัว' : '', price:'', two:false,
+              slots.push({item:true, blank:false, add:false, artCls:'shart u', art: svgUri(stack(foldKind(p), n)), name:p.size, q: n ? String(n) : 'หมด', qCap: n ? (p.part === 'set' ? ' ชุด' : ' ตัว') : '', price:'', two:false,
                 tgCls:'shtg one'+(n === 0 ? ' z' : (n <= 5 ? ' low' : '')), aria:itemLabel(p.id)+' เหลือ '+n, open: openEditFor(p)});
             } else {
               var info = stInfo(p), k = shelfKind(p), lo = lowShelf(info);
@@ -1745,7 +1765,7 @@ export class Component extends DCLogic {
                 tgCls:'shtg two'+(info.shelf <= 0 ? ' z' : (lo ? ' low' : '')), aria:(p.short || p.name)+' บนชั้น '+info.shelf+' จาก '+info.cap, open: openEditFor(p)});
             }
           }
-          shelf.tiers.push({first: r === 0, gname: g.name, gmeta: shopU ? tot+' ตัว' : '', cls:'shtr'+(r === 0 ? ' g1' : '')+(shopU ? ' u' : ''), cols:'grid-template-columns:repeat('+per+',minmax(0,1fr))', slots:slots});
+          shelf.tiers.push({first: r === 0, gname: g.name, gmeta: shopU ? tot+(g.items[0] && g.items[0].part === 'set' ? ' ชุด' : ' ตัว') : '', cls:'shtr'+(r === 0 ? ' g1' : '')+(shopU ? ' u' : ''), cols:'grid-template-columns:repeat('+per+',minmax(0,1fr))', slots:slots});
         }
       });
       if (!shopU){
