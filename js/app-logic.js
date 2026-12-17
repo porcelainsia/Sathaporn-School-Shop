@@ -260,7 +260,7 @@ export class Component extends DCLogic {
       importStep:0, fileChosen:false, termInput:'2/2569', effDate:TODAY, doneTerm:'', doneEff:'',
       staff:DATA.staff, newStaff:'',
       devices:DATA.devices, myDevice:DATA.deviceId, dvName:null, dvNameVal:'', dvOut:null,
-      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
+      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, csOpen:false, csVals:{}, csDate:null, csQ:'', npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
       transferEmail:'', transferStep:0, toast:''
     };
   }
@@ -1635,6 +1635,51 @@ export class Component extends DCLogic {
       groups.forEach(function(g){ g.sumTxt = shopU ? g.sum+' ชิ้น' : (g.tiles[0].price); });
       return Object.assign({title:c[1], tlCls:'tlgrid'+(shopU ? '' : ' wide'), tlHeads: shopU, giCls:'gico '+(shopU ? 'gi-boy' : 'gi-'+c[0]), total:total, ledCls: shopU ? 'led' : 'led two', groups:groups, tilesCls: shopU ? 'stiles' : 'stiles wide'}, iconFlags(c[2]), sFlags(c[2]));
     }).filter(function(c){ return c.groups.length; });
+    // count sheet: the whole shop on one sheet, like the paper count; only the rows filled in are saved
+    var cs = {open:false, groups:[], openBtn:function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } self.setState({csOpen:true, csDate:self.state.csDate || TODAY}); }};
+    if (s.csOpen){
+      var csV = s.csVals || {}, csShop = shopU ? 'u' : 's', csQ = (s.csQ||'').trim().toLowerCase(), csToks = csQ ? csQ.split(/\s+/) : [];
+      var setV = function(pid, v){ var o = Object.assign({}, self.state.csVals||{}); if (v === null || v === '') delete o[pid]; else o[pid] = String(Math.max(0, parseInt(v,10)||0)); self.setState({csVals:o}); };
+      var csGroups = [], csBy = {}, nCnt = 0, nOff = 0, net = 0, nAll = 0;
+      PRODUCTS.filter(function(p){ return p.shop === csShop && !p.mergedInto && PMAP[p.id]; }).forEach(function(p){
+        var sysN = s.stock[p.id]||0, raw = csV[p.id], has = raw != null, n = has ? parseInt(raw,10)||0 : null, dq = has ? n - sysN : 0;
+        nAll++; if (has){ nCnt++; if (dq){ nOff++; net += dq; } }
+        var hay = (p.name+' '+(p.size||'')).toLowerCase(), sz = String(p.size||'').toLowerCase();
+        if (csToks.length && !csToks.every(function(t){ var tt = t.replace(/^#/, ''); return (sz && sz === tt) || hay.indexOf(t) >= 0; })) return;
+        var key = shopU ? p.name : (p.cat || 'other');
+        if (!csBy[key]){ csBy[key] = Object.assign({name: shopU ? p.name : ((colsDef.filter(function(c){ return c[0] === p.cat; })[0]||[])[1] || 'อื่นๆ'), giCls:'gico gi-'+stTone(p)+gx(p.name), rows:[], ids:[]}, iconFlags(p.icon, p), sFlags(p.icon, p)); csGroups.push(csBy[key]); }
+        var g = csBy[key]; g.ids.push(p.id);
+        g.rows.push({id:'cs_'+p.id, label: shopU ? (p.size ? '#'+p.size : p.name) : (p.short || String(p.name).split(' · ')[0]), sys:String(sysN), sysCls:'cssys'+(sysN === 0 ? ' z' : ''), val: has ? String(n) : '', holder:String(sysN),
+          rowCls:'csrow'+(has ? (dq ? ' off' : ' ok') : ''), tag: has ? (dq ? (dq > 0 ? '+'+dq : '−'+(-dq)) : '✓') : 'ตรง', tagCls:'cstag'+(has ? (dq > 0 ? ' plus' : (dq < 0 ? ' minus' : ' ok')) : ''),
+          aria:'นับได้ '+(shopU ? itemLabel(p.id) : p.name),
+          onVal:function(e){ setV(p.id, e.target.value); },
+          minus:function(){ var c = (self.state.csVals||{})[p.id]; setV(p.id, Math.max(0, (c == null ? sysN : parseInt(c,10)||0) - 1)); },
+          plus:function(){ var c = (self.state.csVals||{})[p.id]; setV(p.id, (c == null ? sysN : parseInt(c,10)||0) + 1); },
+          same:function(){ setV(p.id, sysN); }});
+      });
+      csGroups.forEach(function(g){ var left = g.ids.filter(function(id){ return csV[id] == null; }), done = g.ids.length - left.length;
+        g.meta = done ? 'นับแล้ว '+done+'/'+g.ids.length : g.ids.length+' รายการ';
+        g.allOk = function(){ var o = Object.assign({}, self.state.csVals||{}); left.forEach(function(id){ o[id] = String(self.state.stock[id]||0); }); self.setState({csVals:o}); };
+        g.okCls = 'btn ghost sm csok'+(left.length ? '' : ' dis'); g.okDis = left.length ? null : 'true';
+        g.clear = function(){ var o = Object.assign({}, self.state.csVals||{}); g.ids.forEach(function(id){ delete o[id]; }); self.setState({csVals:o}); };
+        g.clrCls = 'btn quiet sm'+(done ? '' : ' dis'); g.clrDis = done ? null : 'true'; });
+      var csDate = s.csDate || TODAY;
+      cs = Object.assign(cs, {open:true, groups:csGroups, none: !csGroups.length, q:s.csQ||'', date:csDate, maxD:TODAY,
+        title:'นับสต็อก'+(shopU ? 'เครื่องแบบ' : 'เครื่องเขียน'), col1: shopU ? 'ไซส์' : 'รายการ',
+        sum: nCnt ? 'นับแล้ว '+nCnt+' จาก '+nAll+' รายการ: ตรง '+(nCnt-nOff)+', แก้ '+nOff+(nOff ? ' (สุทธิ '+(net > 0 ? '+' : (net < 0 ? '−' : ''))+Math.abs(net)+' ชิ้น)' : '') : 'ยังไม่ได้กรอก กดตรงเมื่อจำนวนเท่าในระบบ หรือกรอกจำนวนที่นับได้',
+        goLabel: nCnt ? 'บันทึก '+nCnt+' รายการ' : 'บันทึกการนับ', goCls:'btn'+(nCnt ? '' : ' dis'),
+        onQ:function(e){ self.setState({csQ:e.target.value}); },
+        onDate:function(e){ if (okYMD(e.target.value)) self.setState({csDate:e.target.value}); },
+        close:function(){ self.setState({csOpen:false}); },
+        go:function(){ var st = self.state, v = st.csVals||{}, ids = Object.keys(v).filter(function(id){ return PMAP[id] && PMAP[id].shop === csShop; });
+          if (!ids.length){ self.flash('ยังไม่ได้กรอกจำนวนที่นับได้'); return; }
+          var sk = Object.assign({}, st.stock), stamp = Date.now().toString(36), at = nowHM(), recs = [], fixed = 0, d = st.csDate || TODAY;
+          ids.forEach(function(id, i){ var to = parseInt(v[id],10)||0, from = st.stock[id]||0; if (to !== from){ sk[id] = to; fixed++; }
+            recs.push({id:'c'+stamp+i, pid:id, date:d, at:at, from:from, to:to, note:'นับสต็อก', by:DATA.myName}); });
+          var rest = Object.assign({}, v); ids.forEach(function(id){ delete rest[id]; });
+          self.setState({stock:sk, adjusts:recs.concat(st.adjusts||[]), csVals:rest, csOpen:false, csQ:''});
+          self.okFlash('บันทึกการนับแล้ว', recs.length+' รายการ', 'ดูสรุป', function(){ self.setState({toastOk:null, cntDay:d}); }, fixed ? 'แก้ยอด '+fixed+' รายการ' : 'ตรงกับในระบบทั้งหมด'); }});
+    }
     var tlQ = (s.tlQ||'').trim().toLowerCase(), tlToks = tlQ ? tlQ.split(/\s+/) : [];
     var tlMatch = function(p, colTitle){ if (!tlToks.length) return true; var hay = (p.name+' '+colTitle).toLowerCase(), sz = String(p.size||'').toLowerCase();
       return tlToks.every(function(t){ var tt = t.replace(/^#/, ''); return (sz && sz === tt) || hay.indexOf(t) >= 0; }); };
@@ -2582,7 +2627,7 @@ export class Component extends DCLogic {
         var bk = self.salesBook(hExport), bills = bk.bills, rows = bk.rows;
         if (!bills.length){ self.flash('ไม่มีรายการตามตัวกรองนี้'); return; }
         self.makeFiles([{fmt:'xlsx', name:'ประวัติการขาย '+thD2(TODAY).replace(/\//g,'-'), sheets:[{name:'รายการขาย', rows:bills, widths:[11,6,11,12,24,7,40,10,9,9,12,14]}, {name:'แยกสินค้า', rows:rows, widths:[11,6,11,12,24,7,24,6,7,7,10,12,8]}]}]); },
-      bd: bd, stockView: stockView, tl: {on: tlOn, off: !tlOn, head: tlHead, cnt: tlCnt, months: tlMonths, range: thD2(TL0)+' ถึง '+thD2(TODAY), none: !tlHead.length,
+      bd: bd, stockView: stockView, cs: cs, tl: {on: tlOn, off: !tlOn, head: tlHead, cnt: tlCnt, months: tlMonths, range: thD2(TL0)+' ถึง '+thD2(TODAY), none: !tlHead.length,
         hiCls:'btn ghost sm tlhib'+(tlOnlyHi ? ' on' : ''), hiLabel: 'เฉพาะที่ไฮไลต์'+(tlHiN ? ' ('+tlHiN+')' : ''), hiPressed: tlOnlyHi ? 'true' : 'false',
         hiTgl: function(){ if (!tlHiN && !tlOnlyHi){ self.flash('แตะดาวหน้าไซส์เพื่อไฮไลต์ก่อน'); return; } self.setState({tlOnlyHi: !tlOnlyHi}); },
         foldLabel: tlAnyFold ? 'กางทั้งหมด' : 'พับทั้งหมด', foldAll: function(){ var f = Object.assign({}, self.state.tlFold||{}), pre = (shopU ? 'u' : 's')+':';
