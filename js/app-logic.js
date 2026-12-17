@@ -43,76 +43,37 @@ var RX_SAMPLE = {store:'Makro', date:'2026-10-22', no:'004912238871', total:508,
 var SEED_PULLS = DATA.pulls;
 var SEED_SHELF = DATA.shelf;
 var RX_STORES = ['Makro',"Lotus's",'Big C','OfficeMate','B2S','7-Eleven'];
-/* ===== shelf view drawings: stationery baskets and folded uniforms, as SVG strings ===== */
+/* ===== shelf view drawings (flat): baskets and folded stacks that fill with the stock, as SVG strings ===== */
 function shelfArt(it){
- const f=Math.min(1,it.sh/Math.max(1,it.cap)), W=150;
- if(it.art==='pen'||it.art==='pencil'){ const k=Math.max(1,Math.round(f*9)); let s='';
-  for(let i=0;i<k;i++){ const x=30+i*10+(i%2?2:0), h=58+((i*37)%14), r=((i*53)%11)-5;
-   s+= it.art==='pen' ? `<g transform="rotate(${r} ${x} 96)"><rect x="${x-3}" y="${96-h}" width="6" height="${h}" rx="3" fill="#F3F6F8" stroke="#B9C4CC"/><rect x="${x-3}" y="${96-h}" width="6" height="12" rx="3" fill="${it.c}"/><rect x="${x+2}" y="${96-h+6}" width="2" height="20" rx="1" fill="${it.c}"/></g>`
-     : `<g transform="rotate(${r} ${x} 96)"><rect x="${x-3}" y="${96-h}" width="6" height="${h}" fill="#F2C94C" stroke="#C99A1E" stroke-width=".8"/><rect x="${x-3}" y="${96-h}" width="6" height="7" fill="#E9A3A3"/><rect x="${x-3}" y="${96-h+7}" width="6" height="3" fill="#B8C0C6"/></g>`; }
-  return `<svg width="112" height="84" viewBox="0 0 150 112">${s}<path d="M28 70h94l-6 40H34z" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/><rect x="40" y="82" width="70" height="14" rx="4" fill="#fff" opacity=".7"/></svg>`; }
- if(it.art==='eraser'){ const k=Math.max(1,Math.round(f*10)); let s=''; for(let i=0;i<k;i++){ const row=Math.floor(i/4), col=i%4, x=24+col*26+(row%2)*13, y=96-row*15;
-  s+=`<rect x="${x}" y="${y-14}" width="24" height="14" rx="3" fill="#fff" stroke="#AEB9C2"/><rect x="${x}" y="${y-14}" width="11" height="14" rx="3" fill="#7DB3E8"/>`; }
-  return `<svg width="112" height="84" viewBox="0 0 150 112"><rect x="16" y="98" width="118" height="12" rx="4" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/>${s}</svg>`; }
- if(it.art==='ruler'){ const k=Math.max(1,Math.round(f*8)); let s=''; for(let i=0;i<k;i++){ const x=36+i*10, r=-14+i*4;
-  s+=`<g transform="rotate(${r} ${x} 100)"><rect x="${x-5}" y="22" width="10" height="80" rx="2" fill="rgba(170,215,235,.75)" stroke="#7FB3C9"/>${[0,1,2,3,4,5,6].map(j=>`<line x1="${x-5}" x2="${x-1}" y1="${30+j*10}" y2="${30+j*10}" stroke="#4E88A1" stroke-width="1"/>`).join('')}</g>`; }
-  return `<svg width="112" height="84" viewBox="0 0 150 112">${s}<path d="M32 78h86v32H32z" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/></svg>`; }
- if(it.art==='rope'){ const k=Math.max(1,Math.round(f*5)); let s=''; for(let i=0;i<k;i++){ const x=40+(i%3)*34, y=96-Math.floor(i/3)*26;
-  s+=`<ellipse cx="${x}" cy="${y-12}" rx="18" ry="13" fill="#F4E6C6" stroke="#C7A86A" stroke-width="2"/><ellipse cx="${x}" cy="${y-12}" rx="10" ry="7" fill="none" stroke="#C7A86A" stroke-width="2"/><ellipse cx="${x}" cy="${y-12}" rx="3.5" ry="2.5" fill="#C7A86A"/>`; }
-  return `<svg width="112" height="84" viewBox="0 0 150 112">${s}</svg>`; }
- if(it.art==='book'){ const k=Math.max(1,Math.round(f*9)); let s=''; for(let i=0;i<k;i++){ const y=104-i*it.t*1.25, off=((i*29)%7)-3;
-  s+=`<rect x="${30+off}" y="${y-it.t}" width="90" height="${it.t}" rx="1.5" fill="${i%2?it.c:'#fff'}" stroke="${it.c}" stroke-width="1.2"/>`; }
-  return `<svg width="112" height="84" viewBox="0 0 150 112">${s}</svg>`; }
-
- const SV=(inner)=>`<svg width="112" height="84" viewBox="0 0 150 112">${inner}</svg>`;
- const k=(m)=>Math.max(1,Math.round(f*m));
- if(it.art==='box'){ let s=''; for(let i=0;i<k(10);i++){ const row=Math.floor(i/4), col=i%4, x=24+col*26+(row%2)*13, y=96-row*16; s+=`<rect x="${x}" y="${y-15}" width="22" height="15" rx="3" fill="${it.c}" stroke="rgba(0,0,0,.25)"/><circle cx="${x+11}" cy="${y-7.5}" r="3" fill="#fff" opacity=".8"/>`; }
-  return SV(`<rect x="16" y="98" width="118" height="12" rx="4" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/>${s}`); }
- if(it.art==='bottle'){ let s=''; for(let i=0;i<k(8);i++){ const x=30+(i%4)*24, y=96-Math.floor(i/4)*0; const yy=y-(Math.floor(i/4))*0; s+=`<g transform="translate(${x+(Math.floor(i/4))*12},${-Math.floor(i/4)*0})"><rect x="0" y="${yy-40}" width="16" height="40" rx="4" fill="#fff" stroke="#9AA8B2"/><rect x="4" y="${yy-50}" width="8" height="12" rx="2" fill="#3F7FD0"/><rect x="2" y="${yy-26}" width="12" height="12" fill="#D6E7F7"/></g>`; }
-  return SV(`<rect x="16" y="98" width="118" height="12" rx="4" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/>${s}`); }
- if(it.art==='card'){ let s=''; for(let i=0;i<k(8);i++){ const y=104-i*5; s+=`<rect x="${34+(i%2)*4}" y="${y-30}" width="76" height="30" rx="3" fill="rgba(210,235,245,.9)" stroke="#8DB8CC"/>`; } return SV(s); }
- if(it.art==='lanyard'){ let s='<rect x="20" y="10" width="110" height="6" rx="3" fill="#9FB4BF"/>'; for(let i=0;i<k(7);i++){ const x=30+i*14; s+=`<path d="M${x} 16 v54 l7 10 l7-10 v-54" fill="none" stroke="${['#23785F','#2F5FB8','#C8333B'][i%3]}" stroke-width="4"/><rect x="${x+1}" y="80" width="12" height="16" rx="2" fill="#E5ECF0" stroke="#9AA8B2"/>`; } return SV(s); }
- if(it.art==='woggle'){ let s=''; for(let i=0;i<k(8);i++){ const x=34+(i%4)*27, y=92-Math.floor(i/4)*20; s+=`<ellipse cx="${x}" cy="${y}" rx="11" ry="8" fill="none" stroke="${it.c}" stroke-width="5"/>`; }
-  return SV(`<rect x="16" y="98" width="118" height="12" rx="4" fill="#CFE6DE" stroke="#8FC3B1" stroke-width="2"/>${s}`); }
- if(it.art==='pin'){ let s='<rect x="28" y="30" width="94" height="70" rx="6" fill="#fff" stroke="#AEB9C2"/>'; for(let i=0;i<k(9);i++){ const x=44+(i%3)*30, y=46+Math.floor(i/3)*20; s+=`<circle cx="${x}" cy="${y}" r="7" fill="${it.c}" stroke="#8A6A10" stroke-width="1"/><circle cx="${x}" cy="${y}" r="2.5" fill="#fff"/>`; } return SV(s); }
- if(it.art==='scarf'){ let s=''; for(let i=0;i<k(7);i++){ const y=104-i*8; s+=`<path d="M30 ${y} L120 ${y} L75 ${y-12} Z" fill="${i%2?it.c:it.c2}" stroke="rgba(0,0,0,.2)"/>`; } return SV(s); }
- if(it.art==='hat'){ let s=''; for(let i=0;i<k(4);i++){ const x=40+(i%2)*56, y=100-Math.floor(i/2)*28; s+=`<ellipse cx="${x}" cy="${y}" rx="26" ry="6" fill="${it.c}" stroke="rgba(0,0,0,.25)"/><path d="M${x-15} ${y-2} q15 -26 30 0 z" fill="${it.c}" stroke="rgba(0,0,0,.25)"/><rect x="${x-15}" y="${y-8}" width="30" height="4" fill="${it.c2}"/>`; } return SV(s); }
-}
-
-function fold(kind,y,i){
- const w=84,x=8, hh=9;
- const C={girl:['#FFFFFF','#2E4A8C'],boy:['#FFFFFF','#9AA8B2'],pe:['#5FA8D3','#2E6E99'],skirt:['#2E4A8C','#1F3566'],pants:['#4A5A6A','#34404C'],pepants:['#2F3A4A','#E5B92E'],kgg:['#F4F7FA','#D85C8A'],kgb:['#F4F7FA','#3D6FB8'],kgpe:['#7CC4A4','#2E7D5B']}[kind];
- const sh=(i%2)?1.5:-1;
- let s=`<g transform="translate(${sh},0)"><rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="3" fill="${C[0]}" stroke="rgba(30,40,55,.28)" stroke-width="1"/>`;
- if(kind==='girl'||kind==='boy'||kind==='kgg'||kind==='kgb') s+=`<line x1="${x+w/2}" y1="${y+1}" x2="${x+w/2}" y2="${y+hh-1}" stroke="rgba(30,40,55,.18)"/>`;
- if(kind==='skirt') s+=[1,2,3,4,5,6].map(k=>`<line x1="${x+k*12}" y1="${y+1}" x2="${x+k*12}" y2="${y+hh-1}" stroke="rgba(255,255,255,.22)"/>`).join('');
- if(kind==='pepants') s+=`<rect x="${x+4}" y="${y+3}" width="${w-8}" height="2" fill="${C[1]}"/>`;
- return s+'</g>';
-}
-function face(kind,y){ // the top garment shows its face: collar, pocket, tie
- const x=8,w=84,hh=30;
- const C={girl:['#FFFFFF','#2E4A8C'],boy:['#FFFFFF','#9AA8B2'],pe:['#5FA8D3','#2E6E99'],skirt:['#2E4A8C','#1F3566'],pants:['#4A5A6A','#34404C'],pepants:['#2F3A4A','#E5B92E'],kgg:['#F4F7FA','#D85C8A'],kgb:['#F4F7FA','#3D6FB8'],kgpe:['#7CC4A4','#2E7D5B']}[kind];
- let s=`<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="4" fill="${C[0]}" stroke="rgba(30,40,55,.3)"/>`;
- const cx=x+w/2;
- if(kind==='girl'||kind==='kgg') s+=`<path d="M${cx-16} ${y} L${cx} ${y+12} L${cx+16} ${y}" fill="${C[1]}" opacity=".9"/><path d="M${cx-4} ${y+10} l4 8 l4-8z" fill="${kind==='girl'?'#2E4A8C':C[1]}"/>`;
- if(kind==='boy'||kind==='kgb') s+=`<path d="M${cx-14} ${y} L${cx} ${y+9} L${cx+14} ${y}" fill="none" stroke="${C[1]}" stroke-width="2"/><line x1="${cx}" y1="${y+9}" x2="${cx}" y2="${y+hh-2}" stroke="#C9D2D9"/><rect x="${x+12}" y="${y+12}" width="14" height="10" rx="2" fill="none" stroke="#C9D2D9"/>${kind==='kgb'?`<rect x="${x}" y="${y+hh-7}" width="${w}" height="7" rx="3" fill="${C[1]}"/>`:''}`;
- if(kind==='kgg') s+=`<rect x="${x}" y="${y+hh-7}" width="${w}" height="7" rx="3" fill="#2E4A8C"/>`;
- if(kind==='pe'||kind==='kgpe') s+=`<path d="M${cx-12} ${y} q12 10 24 0" fill="none" stroke="${C[1]}" stroke-width="3"/><rect x="${x+w-22}" y="${y+10}" width="10" height="10" rx="5" fill="#fff" opacity=".85"/>`;
- if(kind==='kgpe') s+=`<rect x="${x}" y="${y+hh-7}" width="${w}" height="7" rx="3" fill="#2F3A4A"/>`;
- if(kind==='skirt') s+=`<rect x="${x}" y="${y}" width="${w}" height="7" rx="3" fill="${C[1]}"/>`+[1,2,3,4,5,6].map(k=>`<line x1="${x+k*12}" y1="${y+8}" x2="${x+k*12-2}" y2="${y+hh-2}" stroke="rgba(255,255,255,.28)"/>`).join('');
- if(kind==='pants'||kind==='pepants') s+=`<rect x="${x}" y="${y}" width="${w}" height="7" rx="3" fill="${C[1]}"/><line x1="${cx}" y1="${y+8}" x2="${cx}" y2="${y+hh-2}" stroke="rgba(255,255,255,.25)"/>${kind==='pepants'?`<rect x="${x+3}" y="${y+8}" width="3" height="${hh-10}" fill="#E5B92E"/><rect x="${x+w-6}" y="${y+8}" width="3" height="${hh-10}" fill="#E5B92E"/>`:''}`;
- return s;
+ const f=Math.max(0,Math.min(1,it.sh/Math.max(1,it.cap)));
+ const k=(m)=>it.sh>0?Math.max(1,Math.round(f*m)):0;
+ const SV=(inner)=>`<svg width="104" height="88" viewBox="0 0 104 88">${inner}</svg>`;
+ const BK=(inner)=>SV(`${inner}<path d="M10 52h84l-6 36H16z" fill="#C9D3D9"/><rect x="10" y="52" width="84" height="7" fill="#B5C1C8"/><rect x="38" y="66" width="28" height="9" rx="3" fill="#fff" opacity=".75"/>`);
+ const sticks=(n,draw)=>{let s='';for(let i=0;i<n;i++){const x=20+i*8.4,h=42+((i*29)%12),r=((i*41)%9)-4;s+=`<g transform="rotate(${r} ${x} 60)">${draw(x,60-h,h)}</g>`}return s};
+ const grid=(n,w,h,cols,draw)=>{let s='';for(let i=0;i<n;i++){const r=Math.floor(i/cols),c=i%cols,x=52-(cols*(w+3)-3)/2+c*(w+3)+(r%2?4:0),y=52-(r+1)*(h+1)+2;s+=draw(x,y)}return s};
+ if(it.art==='pencil') return BK(sticks(k(9),(x,y,h)=>`<rect x="${x-3}" y="${y+6}" width="6" height="${h-6}" fill="#F2C14E"/><path d="M${x-3} ${y+6}l3-6 3 6z" fill="#EBD3B0"/><rect x="${x-3}" y="${y+h-10}" width="6" height="4" fill="#B8C0C6"/>`));
+ if(it.art==='pen') return BK(sticks(k(9),(x,y,h)=>`<rect x="${x-3}" y="${y}" width="6" height="${h}" rx="3" fill="#D3DCE3"/><rect x="${x-3}" y="${y}" width="6" height="13" rx="3" fill="${it.c}"/>`));
+ if(it.art==='ruler') return BK(sticks(k(8),(x,y,h)=>`<rect x="${x-3.5}" y="${y-6}" width="7" height="${h+6}" fill="#BFE3EE"/><path d="M${x-3.5} ${y}h3M${x-3.5} ${y+8}h3M${x-3.5} ${y+16}h3" stroke="#7FB8CC" stroke-width="1.4"/>`));
+ if(it.art==='eraser') return BK(grid(k(12),16,11,4,(x,y)=>`<rect x="${x}" y="${y}" width="16" height="11" rx="2.5" fill="#DCE3E9"/><rect x="${x}" y="${y}" width="7" height="11" rx="2.5" fill="#7DB3E8"/>`));
+ if(it.art==='box') return BK(grid(k(12),16,11,4,(x,y)=>`<rect x="${x}" y="${y}" width="16" height="11" rx="2.5" fill="${it.c}"/><rect x="${x}" y="${y+7}" width="16" height="4" rx="2" fill="#000" opacity=".1"/>`));
+ if(it.art==='bottle') return BK(grid(k(8),13,19,4,(x,y)=>`<rect x="${x}" y="${y}" width="13" height="19" rx="3" fill="#D3DCE3"/><rect x="${x+3}" y="${y-5}" width="7" height="7" rx="2" fill="#3F7FD0"/>`));
+ if(it.art==='woggle') return BK(grid(k(8),18,13,4,(x,y)=>`<ellipse cx="${x+9}" cy="${y+6.5}" rx="7.5" ry="5" fill="none" stroke="${it.c}" stroke-width="4"/>`));
+ if(it.art==='pin') return BK(grid(k(12),12,12,5,(x,y)=>`<circle cx="${x+6}" cy="${y+6}" r="6" fill="${it.c}"/><circle cx="${x+6}" cy="${y+6}" r="2" fill="#fff" opacity=".85"/>`));
+ if(it.art==='rope') return BK(grid(k(6),24,16,3,(x,y)=>`<ellipse cx="${x+12}" cy="${y+8}" rx="12" ry="8" fill="#EAD8B0"/><ellipse cx="${x+12}" cy="${y+8}" rx="6" ry="4" fill="#C7A86A"/>`));
+ if(it.art==='card') return BK(sticks(k(8),(x,y,h)=>`<rect x="${x-4}" y="${y+14}" width="9" height="${h-14}" rx="1.5" fill="#CFE6F0"/>`));
+ if(it.art==='book'){let s='';const n=k(10);for(let i=0;i<n;i++){const x=8+i*9,h=62+((i*17)%8);s+=`<rect x="${x}" y="${88-h}" width="8" height="${h}" rx="1.5" fill="${it.c}" opacity="${i%2?1:.85}"/><rect x="${x}" y="${88-h+10}" width="8" height="5" fill="#fff" opacity=".6"/>`}return SV(s)}
+ if(it.art==='lanyard'){let s='<rect x="14" y="6" width="76" height="5" rx="2.5" fill="#B5C1C8"/>';for(let i=0;i<k(6);i++){const x=22+i*11;s+=`<rect x="${x}" y="11" width="4" height="56" fill="${['#23785F','#2F5FB8','#C8333B'][i%3]}"/><rect x="${x-3}" y="66" width="10" height="14" rx="2" fill="#DCE3E9"/>`}return SV(s)}
+ if(it.art==='scarf'){let s='';for(let i=0;i<k(7);i++){const y=86-i*8;s+=`<path d="M10 ${y}h84l-42-12z" fill="${i%2?it.c:it.c2}"/>`}return SV(s)}
+ if(it.art==='hat'){let s='';for(let i=0;i<k(4);i++){const x=i%2?70:34,y=86-Math.floor(i/2)*24;s+=`<ellipse cx="${x}" cy="${y-3}" rx="24" ry="5" fill="${it.c}"/><path d="M${x-14} ${y-5}q14-24 28 0z" fill="${it.c}"/><rect x="${x-14}" y="${y-10}" width="28" height="4" fill="${it.c2}"/>`}return SV(s)}
+ return BK(grid(k(12),16,11,4,(x,y)=>`<rect x="${x}" y="${y}" width="16" height="11" rx="2.5" fill="#C9D3DA"/>`));
 }
 function stack(kind,n){
- const H=104;
- if(!n) return `<svg width="100" height="${H}" viewBox="0 0 100 ${H}"><rect x="8" y="${H-34}" width="84" height="30" rx="4" fill="none" stroke="#C9D3DA" stroke-dasharray="3 4" opacity=".7"/></svg>`;
- const layers=Math.min(7,Math.max(0,Math.ceil(n/3)-1));
- let s='',y=H-4;
- for(let i=0;i<layers;i++){ y-=9; s+=fold(kind,y,i); }
- y-=30; s+=face(kind,y);
- return `<svg width="100" height="${H}" viewBox="0 0 100 ${H}">${s}</svg>`;
+ const C={girl:['#DCE4EB','#B4C2CE','#2E4A8C'],boy:['#DCE4EB','#B4C2CE','#8D9BA8'],pe:['#7FB2DE','#5E97C8','#2E6E99'],skirt:['#3E5A8C','#2E4A72',''],pants:['#55606E','#414B57',''],pepants:['#3A4556','#2C3543','#E5B92E'],kgg:['#F1E3B8','#D9C48A','#D85C8A'],kgb:['#F1E3B8','#D9C48A','#3D6FB8'],kgpe:['#8CCBAE','#5FA886','#2E7D5B']}[kind]||['#DCE4EB','#B4C2CE','#8D9BA8'];
+ const L=Math.min(7,Math.ceil(n/4)), W=80, x=2, H=11; let s='';
+ for(let i=0;i<L;i++){const y=86-(i+1)*H; s+=`<rect x="${x}" y="${y}" width="${W}" height="${H-1}" rx="2.5" fill="${C[0]}"/><rect x="${x}" y="${y+H-3}" width="${W}" height="2" fill="${C[1]}"/>`;}
+ if(L){const y=86-L*H; if(C[2] && kind!=='pepants') s+=`<path d="M${x+29} ${y}l11 8 11-8" fill="none" stroke="${C[2]}" stroke-width="2.4" stroke-linejoin="round"/>`; else s+=`<rect x="${x+4}" y="${y+1}" width="${W-8}" height="2" fill="${C[2]||C[1]}"/>`;}
+ return `<svg width="84" height="88" viewBox="0 0 84 88">${s}</svg>`;
 }
-
 
 function svgUri(svg){ svg = svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '); return "background-image:url('data:image/svg+xml,"+encodeURIComponent(svg).replace(/'/g,'%27').replace(/\(/g,'%28').replace(/\)/g,'%29')+"')"; }
 // how a stationery item is drawn on the shelf, from its name and icon
@@ -1774,14 +1735,14 @@ export class Component extends DCLogic {
             if (!p){ slots.push({blank:true, add: !shopU && r+i === g.items.length, item:false}); continue; }
             if (shopU){
               var n = s.stock[p.id]||0;
-              slots.push({item:true, blank:false, add:false, artCls:'shart u', art: svgUri(stack(foldKind(p), n)), name:'#'+p.size, q:String(n), qCap:'', price:'', two:false,
+              slots.push({item:true, blank:false, add:false, artCls:'shart u', art: svgUri(stack(foldKind(p), n)), name:p.size, q: n ? String(n) : 'หมด', qCap: n ? ' ตัว' : '', price:'', two:false,
                 tgCls:'shtg one'+(n === 0 ? ' z' : (n <= 5 ? ' low' : '')), aria:itemLabel(p.id)+' เหลือ '+n, open: openEditFor(p)});
             } else {
               var info = stInfo(p), k = shelfKind(p), lo = lowShelf(info);
               if (lo && info.room > 0) needList.push({p:p, info:info});
               var it = Object.assign({sh: info.shelf, cap: info.cap}, k);
               slots.push({item:true, blank:false, add:false, art: svgUri(shelfArt(it)), artCls:'shart'+(info.shelf ? '' : ' none'), name: tagName(p), q:String(info.shelf), qCap:' / '+info.cap, price: baht(s.prices[p.id]||0), two:true,
-                tgCls:'shtg two'+(lo ? ' low' : ''), aria:(p.short || p.name)+' บนชั้น '+info.shelf+' จาก '+info.cap, open: openEditFor(p)});
+                tgCls:'shtg two'+(info.shelf <= 0 ? ' z' : (lo ? ' low' : '')), aria:(p.short || p.name)+' บนชั้น '+info.shelf+' จาก '+info.cap, open: openEditFor(p)});
             }
           }
           shelf.tiers.push({first: r === 0, gname: g.name, gmeta: shopU ? tot+' ตัว' : '', cls:'shtr'+(r === 0 ? ' g1' : '')+(shopU ? ' u' : ''), cols:'grid-template-columns:repeat('+per+',minmax(0,1fr))', slots:slots});
