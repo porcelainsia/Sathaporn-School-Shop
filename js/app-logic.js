@@ -1722,15 +1722,22 @@ export class Component extends DCLogic {
         (s.pulls||[]).forEach(function(u){ if (u.pid === p.id && br[u.key]) br[u.key].pulled += Number(u.packs)||0; });
         var room = 0, list = keys.map(function(k){ var b = br[k]; b.left = Math.max(0, b.bought - b.pulled); room += b.left * b.per; return b; });
         var total = s.stock[p.id]||0, onKey = (s.shelf||{})[p.id], onB = onKey && br[onKey];
-        var shelfN = Math.max(0, total - room), cap = (s.shelfCap||{})[p.id] || (onB && onB.per > 1 ? onB.per : 0) || 20;
-        return {known: keys.length > 0, room: Math.min(room, total), shelf: list.length ? shelfN : total, cap: cap, brands: list, onKey: onKey};
+        var shelfN = total, cap = (s.shelfCap||{})[p.id] || (onB && onB.per > 1 ? onB.per : 0) || 20;
+        return {known: keys.length > 0, room: room, shelf: shelfN, cap: cap, brands: list, onKey: onKey};
       };
       var lowShelf = function(i){ return i.shelf < i.cap / 2; };
       var pullOne = function(p, info){
         var b = info.brands.filter(function(x){ return x.k === info.onKey && x.left > 0; })[0] || info.brands.filter(function(x){ return x.left > 0; })[0];
         if (!b) return null;
         var u = {id:'u'+Date.now().toString(36)+Math.floor(Math.random()*1e3), pid:p.id, key:b.k, code:b.code, date:TODAY, packs:1};
-        return {rec:u, key:b.k};
+        return {rec:u, key:b.k, per:b.per||1};
+      };
+      // taking a pack to the shelf adds its pieces to the stock (the stock is what is on the shelf)
+      var pullApply = function(rs){
+        var sk = Object.assign({}, self.state.stock), adj = [];
+        rs.forEach(function(r){ var from = sk[r.rec.pid]||0; sk[r.rec.pid] = from + r.per;
+          adj.push({id:'a'+Date.now().toString(36)+Math.floor(Math.random()*1e4), pid:r.rec.pid, date:TODAY, at:nowHM(), from:from, to:from + r.per, note:'หยิบจากห้องเก็บ 1 แพ็ค ('+r.per+' ชิ้น)', by:DATA.myName}); });
+        return {stock:sk, adjusts:adj.concat(self.state.adjusts||[])};
       };
       shelf.tabs = shDefs.map(function(d){
         var its = shItems(d[0]), on = d[0] === shKey, total = 0, warn = 0;
@@ -1777,7 +1784,7 @@ export class Component extends DCLogic {
               upAria:'หยิบ '+(p.short || p.name)+' ขึ้นชั้น 1 แพ็ค',
               pull: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } var r0 = pullOne(p, info); if (!r0){ self.flash('ห้องเก็บหมดแล้ว'); return; }
                 var sh = Object.assign({}, self.state.shelf||{}); if (!sh[p.id]) sh[p.id] = r0.key;
-                self.setState({pulls:[r0.rec].concat(self.state.pulls||[]), shelf:sh}); self.flash('หยิบ '+(p.short || p.name)+' ขึ้นชั้น 1 แพ็คแล้ว'); }}; }).filter(Boolean);
+                self.setState(Object.assign({pulls:[r0.rec].concat(self.state.pulls||[]), shelf:sh}, pullApply([r0]))); self.flash('หยิบ '+(p.short || p.name)+' ขึ้นชั้น 1 แพ็คแล้ว (+'+r0.per+')'); }}; }).filter(Boolean);
           if (cr.length) shelf.crates.push({name:g.name, list:cr});
         });
         shelf.hasCrates = shelf.crates.length > 0; shelf.noCrates = !shelf.hasCrates; shelf.storeSub = 'ลังของ'+shDef[1];
@@ -1787,8 +1794,8 @@ export class Component extends DCLogic {
         shelf.fill = function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (!nn){ self.flash('ไม่มีสินค้าที่ต้องเติม'); return; }
           if (!self.state.shFillAsk){ self.setState({shFillAsk:true}); return; }
           var add = [], sh = Object.assign({}, self.state.shelf||{});
-          needList.forEach(function(x){ var r0 = pullOne(x.p, x.info); if (r0){ add.push(r0.rec); if (!sh[x.p.id]) sh[x.p.id] = r0.key; } });
-          self.setState({pulls:add.concat(self.state.pulls||[]), shelf:sh, shFillAsk:false}); self.flash('หยิบขึ้นชั้นแล้ว '+add.length+' แพ็ค'); };
+          var rs = []; needList.forEach(function(x){ var r0 = pullOne(x.p, x.info); if (r0){ rs.push(r0); add.push(r0.rec); if (!sh[x.p.id]) sh[x.p.id] = r0.key; } });
+          self.setState(Object.assign({pulls:add.concat(self.state.pulls||[]), shelf:sh, shFillAsk:false}, pullApply(rs))); self.flash('หยิบขึ้นชั้นแล้ว '+add.length+' แพ็ค'); };
       }
     }
     var stockCols = colsDef.map(function(c){
