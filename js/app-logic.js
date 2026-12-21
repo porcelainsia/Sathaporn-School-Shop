@@ -341,7 +341,7 @@ export class Component extends DCLogic {
       importStep:0, fileChosen:false, termInput:'2/2569', effDate:TODAY, doneTerm:'', doneEff:'',
       staff:DATA.staff, newStaff:'',
       devices:DATA.devices, myDevice:DATA.deviceId, dvName:null, dvNameVal:'', dvOut:null,
-      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, shelfTab:{}, shelfCap:{}, shFillAsk:false, csOpen:false, csVals:{}, csDate:null, csQ:'', npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
+      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, shelfTab:{}, shelfCap:{}, shFillAsk:false, shAsk:null, csOpen:false, csVals:{}, csDate:null, csQ:'', npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
       transferEmail:'', transferStep:0, toast:''
     };
   }
@@ -1709,7 +1709,7 @@ export class Component extends DCLogic {
     // shelf view: the shop drawn as shelves. Stationery: two shelves (general and scout), 4 baskets per ชั้น, plus the storeroom
     // ลัง from store receipts. Uniform: one shelf per category, 8 folded stacks per ชั้น, no storeroom.
     var shOn = (s.stockView||'shelf') === 'shelf';
-    var shelf = {on: shOn, tabs: [], tiers: [], crates: [], u: shopU, s: !shopU};
+    var shelf = {on: shOn, tabs: [], tiers: [], crates: [], u: shopU, s: !shopU, ask: {open:false, rows:[]}};
     if (shOn){
       var shKey = s.shelfTab && s.shelfTab[shopU ? 'u' : 's'];
       var shDefs = shopU ? [['top','เสื้อ','shirt'],['bottom','ท่อนล่าง','pants'],['set','ชุดเต็มตัว','set']] : [['gen','ชั้นทั่วไป','pencil'],['scout','ชั้นลูกเสือ','scissors']];
@@ -1782,20 +1782,31 @@ export class Component extends DCLogic {
           var cr = g.items.map(function(p){ var info = stInfo(p); if (!info.known) return null; var lo = lowShelf(info);
             return {name: tagName(p), n: String(info.room), has: info.room > 0, out: info.room <= 0, cls:'shcr'+(info.room > 0 ? '' : ' out'), up: info.room > 0 && lo,
               upAria:'หยิบ '+(p.short || p.name)+' ขึ้นชั้น 1 แพ็ค',
-              pull: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } var r0 = pullOne(p, info); if (!r0){ self.flash('ห้องเก็บหมดแล้ว'); return; }
-                var sh = Object.assign({}, self.state.shelf||{}); if (!sh[p.id]) sh[p.id] = r0.key;
-                self.setState(Object.assign({pulls:[r0.rec].concat(self.state.pulls||[]), shelf:sh}, pullApply([r0]))); self.flash('หยิบ '+(p.short || p.name)+' ขึ้นชั้น 1 แพ็คแล้ว (+'+r0.per+')'); }}; }).filter(Boolean);
+              pull: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (!pullOne(p, info)){ self.flash('ห้องเก็บหมดแล้ว'); return; }
+                self.setState({shAsk:{pids:[p.id]}}); }}; }).filter(Boolean);
           if (cr.length) shelf.crates.push({name:g.name, list:cr});
         });
         shelf.hasCrates = shelf.crates.length > 0; shelf.noCrates = !shelf.hasCrates; shelf.storeSub = 'ลังของ'+shDef[1];
         var nn = needList.length;
-        shelf.fillLabel = nn ? 'เติมชั้นวาง ('+nn+')' : 'เติมชั้นวาง'; shelf.fillCls = 'btn shb'+(nn ? '' : ' dis')+(s.shFillAsk ? ' ask' : '');
-        if (s.shFillAsk && nn) shelf.fillLabel = 'กดอีกครั้ง: หยิบ '+nn+' แพ็ค';
+        shelf.fillLabel = nn ? 'เติมชั้นวาง ('+nn+')' : 'เติมชั้นวาง'; shelf.fillCls = 'btn shb'+(nn ? '' : ' dis');
         shelf.fill = function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (!nn){ self.flash('ไม่มีสินค้าที่ต้องเติม'); return; }
-          if (!self.state.shFillAsk){ self.setState({shFillAsk:true}); return; }
-          var add = [], sh = Object.assign({}, self.state.shelf||{});
-          var rs = []; needList.forEach(function(x){ var r0 = pullOne(x.p, x.info); if (r0){ rs.push(r0); add.push(r0.rec); if (!sh[x.p.id]) sh[x.p.id] = r0.key; } });
-          self.setState(Object.assign({pulls:add.concat(self.state.pulls||[]), shelf:sh, shFillAsk:false}, pullApply(rs))); self.flash('หยิบขึ้นชั้นแล้ว '+add.length+' แพ็ค'); };
+          self.setState({shAsk:{pids:needList.map(function(x){ return x.p.id; })}}); };
+        // confirmation before packs leave the storeroom: what goes up, and what the shelf and storeroom become
+        if (s.shAsk && s.shAsk.pids && s.shAsk.pids.length){
+          var askRows = [];
+          s.shAsk.pids.forEach(function(id){ var p = PMAP[id]; if (!p) return; var info = stInfo(p), r0 = pullOne(p, info); if (!r0) return;
+            var bl = info.brands.filter(function(b){ return b.k === r0.key; })[0] || {};
+            askRows.push({name: p.short || p.name, brand: (bl.label || r0.key)+': แพ็คละ '+r0.per, add: '+'+r0.per, from: String(info.shelf), to: String(info.shelf + r0.per), left: 'ห้องเก็บเหลือ '+Math.max(0, (bl.left||1) - 1)+' แพ็ค'}); });
+          var closeAsk = function(){ self.setState({shAsk:null}); };
+          shelf.ask = {open: askRows.length > 0, rows: askRows, title: 'หยิบของขึ้นชั้นวาง',
+            sub: askRows.length === 1 ? '1 แพ็คจากห้องเก็บ' : askRows.length+' รายการ: รายการละ 1 แพ็ค', close: closeAsk,
+            ok: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
+              var add = [], rs = [], sh = Object.assign({}, self.state.shelf||{});
+              (self.state.shAsk && self.state.shAsk.pids || []).forEach(function(id){ var p = PMAP[id]; if (!p) return; var r0 = pullOne(p, stInfo(p)); if (r0){ rs.push(r0); add.push(r0.rec); if (!sh[id]) sh[id] = r0.key; } });
+              if (!rs.length){ self.setState({shAsk:null}); self.flash('ห้องเก็บหมดแล้ว'); return; }
+              self.setState(Object.assign({pulls:add.concat(self.state.pulls||[]), shelf:sh, shAsk:null}, pullApply(rs)));
+              self.flash(rs.length === 1 ? 'หยิบ '+askRows[0].name+' ขึ้นชั้นแล้ว (+'+rs[0].per+')' : 'หยิบขึ้นชั้นแล้ว '+rs.length+' แพ็ค'); }};
+        }
       }
     }
     var stockCols = colsDef.map(function(c){
