@@ -248,7 +248,7 @@ export class Component extends DCLogic {
     var st = this.state;
     if (!(st.stock[got] > 0)){ this.flash('สต็อกไม่พอ'); return; }
     var key = PMAP[got].shop === 'u' ? 'cartU' : 'cartS', c = Object.assign({}, st[key]); c[got] = (c[got]||0) + 1;
-    var upd = {wantPop:null, dockOpen:true}; upd[key] = c;
+    var upd = {wantPop:null}; upd[key] = c;
     if (PMAP[got].shop === 'u'){ var cw = Object.assign({}, st.cartWant); cw[got] = wanted; upd.cartWant = cw; }
     else upd.demand = addDemand(st.demand, {date:TODAY, time:nowHM(), pid:wanted, got:got, code:(st.wantCode||'').trim(), name:(st.wantName||'').trim()});
     if (PMAP[got].shop === 'u' && (st.wantCode||'').trim() && !(st.codeInput||'').trim()) upd.codeInput = st.wantCode.trim();
@@ -608,7 +608,7 @@ export class Component extends DCLogic {
       u: baht(sum(uS)), uCount: uS.length, s: baht(sum(sS)), sCount: sS.length,
       cash: baht(cashT), transfer: baht(transferSum), cashPct: cashPct+'%', dash: (circ*cashPct/100).toFixed(1)+' '+circ.toFixed(1),
       totalLabel: 'ยอดขายรวม'+({today:'วันนี้', week:' 7 วัน', month:'เดือนนี้', term:'ภาคเรียนนี้'})[s.period],
-      deltaCls: 'dchip'+(curT < prevT ? ' down' : ''), hasDelta: prevPs.length > 0 && prevT > 0, delta: (curT >= prevT ? '+' : '−')+Math.abs(Math.round((curT-prevT)/(prevT||1)*100))+'% จาก'+(s.period==='today' ? 'เมื่อวาน' : ' 7 วันก่อน'),
+      deltaCls: 'dchip'+(curT < prevT ? ' down' : ''), hasDelta: prevPs.length > 0 && prevT > 0, noDelta: !(prevPs.length > 0 && prevT > 0), delta: (curT >= prevT ? '+' : '−')+Math.abs(Math.round((curT-prevT)/(prevT||1)*100))+'% จาก'+(s.period==='today' ? 'เมื่อวาน' : ' 7 วันก่อน'),
       greet: (hr < 12 ? 'สวัสดีตอนเช้า' : (hr < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น'))+', '+(isOwner ? DATA.myName : 'ครู ก.'),
       rangeLabel: s.period==='today' ? 'วันนี้ '+thDate(TODAY) : thDate(since)+' – '+thDate(TODAY)
     };
@@ -688,7 +688,7 @@ export class Component extends DCLogic {
     var bkDays = s.lastBackup ? dayGap(s.lastBackup, TODAY) : 999, bkDue = isOwner && bkDays > 30;
     var bkLast = s.lastBackup ? (bkDays === 0 ? 'วันนี้'+(s.lastBackupAt ? ' '+s.lastBackupAt : '') : thD2(s.lastBackup)) : 'ยังไม่เคยสำรอง';
     var logN = s0.sales.reduce(function(a, x){ return a + ((x.log||[]).length); }, 0) + Object.keys(s.batches||{}).reduce(function(a, k){ return a + (((s.batches[k]||{}).log||[]).length); }, 0);
-    var bk = {due: bkDue, pillCls:'bkpill '+(bkDue ? 'warn' : 'ok'), pillText:'สำรองล่าสุด '+bkLast, dueText:'ไม่ได้สำรองข้อมูลมา '+bkDays+' วันแล้ว ควรดาวน์โหลดเก็บไว้เดือนละครั้ง',
+    var bk = {due: bkDue, pillCls:'bkpill '+(bkDue ? 'warn' : 'ok'), pillText:'สำรองล่าสุด '+bkLast, bar:true, barCls:'bkwarn'+(bkDue ? '' : ' calm'), dueText: bkDue ? 'ไม่ได้สำรองข้อมูลมา '+bkDays+' วันแล้ว ควรดาวน์โหลดเก็บไว้เดือนละครั้ง' : 'ควรดาวน์โหลดเก็บไว้เดือนละครั้ง',
       dbM: icoStyle('db'), dlM: icoStyle('dl'), alertM: icoStyle('alert'), fileName:'สำรองข้อมูลร้านค้า '+thD2(TODAY)+'.xlsx',
       items: [['receipt','การขาย', s0.sales.length+' รายการ'],['box','สินค้าและสต็อก', ALLP.length+' รายการ'],['dl','การรับเข้า', Object.keys(s.batches||{}).length+' ครั้ง'],['people','นักเรียน', Object.keys(s.names||{}).length+' คน'],['wait','รายการรอของ', (s.demand||[]).length+' รายการ'],['cash','การปิดยอด', (s.closes||[]).length+' ครั้ง'],['merge','การรวมสินค้า', (s.merges||[]).length+' รายการ'],['file','ประวัติการแก้ไข', logN+' ครั้ง']].map(function(r){ return {icoM: icoStyle(r[0]), label:r[1], n:r[2]}; }),
       download:function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
@@ -724,16 +724,16 @@ export class Component extends DCLogic {
     var dvGroups = [], dvBy = {};
     dvList.forEach(function(d){ var k = (d.email||'').toLowerCase(); if (!dvBy[k]){ dvBy[k] = {name:d.name||k, email:d.email, rows:[]}; dvGroups.push(dvBy[k]); }
       var isMe = d.deviceId === s.myDevice, naming = s.dvName === d.id, asking = s.dvOut === d.id;
-      dvBy[k].rows.push({cls:'dvrow'+(isMe ? ' me' : '')+(d.revoke ? ' gone' : ''), icoM: icoStyle(d.kind === 'phone' ? 'phone' : 'monitor'), title: d.nick || d.label, isMe:isMe, live: !isMe && !d.revoke && dvNow-(d.last||0) < 3*60000, revoked: !!d.revoke,
-        sub: (d.nick ? d.label+' · ' : '')+(isMe ? 'ใช้อยู่ตอนนี้' : 'ใช้ล่าสุด '+dvAgo(d.last||0))+' · เข้าสู่ระบบครั้งแรก '+thD2(new Date((d.first||dvNow)+7*3600000).toISOString().slice(0,10)),
+      dvBy[k].rows.push({cls:'dvrow'+(isMe ? ' me' : '')+(d.revoke ? ' gone' : ''), icoM: icoStyle(d.kind === 'phone' ? 'phone' : 'monitor'), title: d.nick || String(d.label).replace(' · ', ', '), isMe:isMe, live: !isMe && !d.revoke && dvNow-(d.last||0) < 3*60000, revoked: !!d.revoke,
+        sub: (d.nick ? String(d.label).replace(' · ', ', ')+', ' : '')+(isMe ? 'ใช้อยู่ตอนนี้' : 'ใช้ล่าสุด '+dvAgo(d.last||0))+', เข้าสู่ระบบครั้งแรก '+thD2(new Date((d.first||dvNow)+7*3600000).toISOString().slice(0,10)),
         naming:naming, notNaming:!naming, nameVal: s.dvNameVal, canName:!d.revoke, nameLabel: naming ? 'ยกเลิก' : 'ตั้งชื่อ',
         onName: function(e){ self.setState({dvNameVal:e.target.value}); },
         name: function(){ self.setState(naming ? {dvName:null} : {dvName:d.id, dvNameVal:d.nick||'', dvOut:null}); },
         saveName: function(){ var v = (self.state.dvNameVal||'').trim().slice(0,40); self.setState({dvName:null, devices: self.state.devices.map(function(z){ return z.id === d.id ? Object.assign({}, z, {nick:v}) : z; })}); self.flash(v ? 'ตั้งชื่อเป็น '+v+' แล้ว' : 'ใช้ชื่อเครื่องเดิมแล้ว'); },
-        canOut: !d.revoke, outCls: 'btn sm '+(asking ? 'danger' : 'ghost'), outLabel: asking ? 'ยืนยันออกจากระบบ' : (isMe ? 'ออกจากระบบ' : 'ให้ออกจากระบบ'),
+        canOut: !d.revoke, outCls: 'btn sm '+(asking ? 'danger' : 'ghost'), outLabel: asking ? 'ยืนยันออก' : (isMe ? 'ออกจากระบบ' : 'ให้ออกจากระบบ'),
         out: function(){ if (self.state.dvOut !== d.id){ self.setState({dvOut:d.id, dvName:null}); return; }
           if (isMe){ if (typeof window !== 'undefined' && window.__shopSignOut){ self.setState({dvOut:null, devices: self.state.devices.filter(function(z){ return z.id !== d.id; })}); setTimeout(window.__shopSignOut, 400); } else self.flash('ต้นแบบ: ออกจากระบบเครื่องนี้'); return; }
-          self.setState({dvOut:null, devices: self.state.devices.map(function(z){ return z.id === d.id ? Object.assign({}, z, {revoke:true}) : z; })}); self.flash((d.nick||d.label)+' จะออกจากระบบ'); }}); });
+          self.setState({dvOut:null, devices: self.state.devices.map(function(z){ return z.id === d.id ? Object.assign({}, z, {revoke:true}) : z; })}); self.flash((d.nick || String(d.label).replace(' · ', ', '))+' จะออกจากระบบ'); }}); });
     var dv = {groups:dvGroups, empty:!dvGroups.length, count: dvList.length ? dvList.length+' เครื่อง' : ''};
     // sort popup (stationery, one group at a time)
     var so = {open:false, rows:[]};
@@ -1072,8 +1072,6 @@ export class Component extends DCLogic {
       if (next <= 0) delete c[id]; else c[id] = next;
       var nowEmpty = Object.keys(c).filter(function(k){ return c[k] > 0; }).length === 0;
       var upd = {}; upd[cartKey] = c;
-      if (wasEmpty && !nowEmpty) upd.dockOpen = true;
-      if (nowEmpty) upd.dockOpen = false;
       self.setState(upd);
     };
     var code = (s.codeInput||'').trim();
@@ -1985,7 +1983,7 @@ export class Component extends DCLogic {
       var gs = c.groups.map(function(g){
         var gk = ck+':'+g.name, rows = (g.tl||[]).filter(function(r){ return (!tlOnlyHi || r.hi) && tlMatch(PMAP[r.id], c.title); }), gf = !!tlFold[gk] && !tlOnlyHi && !tlToks.length, nh = rows.filter(function(r){ return r.hi; }).length;
         var gid = 'tlg-'+gk.replace(/[^a-zA-Z0-9\u0E00-\u0E7F]+/g, '-'); if (rows.length) tlJumpList.push({col:c.title, name:g.name, id:gid, n:rows.length});
-        return Object.assign({}, g, {tlId:gid, tl: gf ? [] : rows, tlShow: rows.length > 0, gOpen: !gf, gCls:'tlg'+(gf ? ' shut' : ''), gExp: gf ? 'false' : 'true', gMeta: (shopU ? (g.tl||[]).length+' ไซส์' : '')+(nh ? (shopU ? ' · ' : '')+'★ '+nh : ''), gTgl: function(){ tlSetFold(gk, !gf); }});
+        return Object.assign({}, g, {tlId:gid, tl: gf ? [] : rows, tlShow: rows.length > 0, gOpen: !gf, gCls:'tlg'+(gf ? ' shut' : ''), gExp: gf ? 'false' : 'true', gMeta: (shopU ? (g.tl||[]).length+' ไซส์' : '')+(nh ? (shopU ? ', ' : '')+'★ '+nh : ''), gTgl: function(){ tlSetFold(gk, !gf); }});
       }).filter(function(g){ return g.tlShow; });
       return Object.assign({}, c, {groups: cf && !tlOnlyHi ? [] : gs, cOpen: !cf || tlOnlyHi, cCls:'ucolh lh tlch'+(cf && !tlOnlyHi ? ' shut' : ''), cExp: cf ? 'false' : 'true', cTgl: function(){ tlSetFold(ck, !cf); }, tlHas: gs.length > 0});
     }).filter(function(c){ return c.tlHas; });
@@ -2058,13 +2056,13 @@ export class Component extends DCLogic {
       edit.brands = bList.map(function(g){ var c = g.last, on = g.k === onKey, pulled = 0, lastPull = null, asking = s.brDel === g.k;
         myPulls.forEach(function(u){ if (u.key === g.k){ pulled += Number(u.packs)||0; if (!lastPull) lastPull = u; } });
         var left = g.bought - pulled, pf = c ? bPrice - c.cost : 0, pct = c && bPrice ? Math.round(pf / bPrice * 100) : 0;
-        var store = g.bought ? 'ซื้อ '+g.bought+' แพ็ค · ขึ้นชั้นแล้ว '+pulled+' · '+(left > 0 ? 'เหลือในคลัง '+left+' แพ็ค' : 'คลังหมดแล้ว') : (pulled ? 'ขึ้นชั้นแล้ว '+pulled+' แพ็ค' : '');
+        var store = g.bought ? 'ซื้อ '+g.bought+' แพ็ค, ขึ้นชั้นแล้ว '+pulled+', '+(left > 0 ? 'เหลือในคลัง '+left+' แพ็ค' : 'คลังหมดแล้ว') : (pulled ? 'ขึ้นชั้นแล้ว '+pulled+' แพ็ค' : '');
         var gPer = Number((g.last || g.any).per)||1, canUp = left > 0; roomN += Math.max(0, left) * gPer; roomK = roomK || g.bought > 0;
         return {cardCls:'bc'+(on ? ' on' : ''), asking: asking, binCls:'bcb bin'+(asking ? ' ask' : ''), onCls:'bcb sel'+(on ? ' on' : ''), onStr: on ? 'true' : 'false', upCls:'bcb up'+(canUp ? '' : ' dis'),
           vCost: c ? baht2(c.cost) : '—', vProfit: c && bPrice ? (pf < 0 ? '−' : '')+baht2(Math.abs(pf)) : '—', vPer: gPer > 1 ? gPer+' ชิ้น' : '—', vLeft: g.bought || pulled ? Math.max(0, left)+' แพ็ค' : '—', leftCls: (g.bought || pulled) && left <= 0 ? 'z' : '',
           code: g.code||'', hasCode: !!g.code, shop: (c && c.store)||'', hasShop: !!(c && c.store), buyD: c ? thD2(c.date) : '', hasTags: !!(g.code || (c && c.store)),
           name: g.label || (g.desc || 'ไม่มีชื่อ').slice(0, 60), full: g.desc || g.label || '', hasFull: !!(g.label && g.desc && g.desc !== g.label),
-          meta: [g.code ? 'รหัส '+g.code : '', c && c.store, c ? 'ซื้อล่าสุด '+thDate(c.date) : 'ยังไม่มีราคาทุน'].filter(Boolean).join(' · '),
+          meta: [g.code ? 'รหัส '+g.code : '', c && c.store, c ? 'ซื้อล่าสุด '+thDate(c.date) : 'ยังไม่มีราคาทุน'].filter(Boolean).join(', '),
           store: store, hasStore: !!store, storeCls: 'brst'+(g.bought && left <= 0 ? ' out' : ''), lastPull: lastPull ? 'ขึ้นชั้นล่าสุด '+thDate(lastPull.date) : '', hasLastPull: !!lastPull,
           cost: c ? baht2(c.cost)+'/ชิ้น' : '—', pack: c && c.per > 1 ? baht2(c.packPrice)+' ÷ '+c.per+' ชิ้น' : '',
           profit: !c ? 'ใส่ทุนได้จากใบเสร็จ' : (bPrice ? (pf >= 0 ? 'กำไร '+baht2(pf)+' ('+pct+'%)' : 'ขาดทุน '+baht2(-pf)) : 'ยังไม่ตั้งราคาขาย'), pCls: 'brp'+(!c ? ' mute' : (pf < 0 ? ' bad' : '')),
@@ -2952,7 +2950,7 @@ export class Component extends DCLogic {
         qOpen: !!s.tlQOpen || !!tlQ, qClosed: !(s.tlQOpen || tlQ), openQ: function(){ self.setState({tlQOpen:true, tlJump:false}); },
         barCls: 'stkview pinbar'+((s.tlQOpen || tlQ) ? ' qon' : ''), qHint: tlQ ? (function(){ var n = 0; stockCols.forEach(function(c){ c.groups.forEach(function(g){ n += (g.tl||[]).length; }); }); return n+' ไซส์'; })() : '',
         jumpOpen: !!s.tlJump, jumpTgl: function(){ self.setState({tlJump: !self.state.tlJump}); }, jumpClose: function(){ self.setState({tlJump:false}); },
-        jumps: (function(){ var out = [], last = ''; tlJumpList.forEach(function(j){ out.push({isHead: j.col !== last, head: j.col, name: j.name, n: j.n+(shopU ? ' ไซส์' : ''), go: function(){ self.setState({tlJump:false}); setTimeout(function(){ var el = document.getElementById(j.id); if (!el) return; var off = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tl3')) || 260; window.scrollTo({top: el.getBoundingClientRect().top + window.scrollY - off + 42, behavior:'smooth'}); }, 0); }}); last = j.col; }); return out; })()}, stockShopChips: stockShopChips, stockChips: stockChips, stockRows: stockRows, stockEmpty: stockCols.length === 0,
+        jumps: (function(){ var out = [], last = ''; tlJumpList.forEach(function(j){ out.push({isHead: j.col !== last, head: j.col, name: j.name, n: j.n+(shopU ? ' ไซส์' : ''), go: function(){ self.setState({tlJump:false}); setTimeout(function(){ var el = document.getElementById(j.id); if (!el) return; var off = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tl3')) || 260; window.scrollTo({top: el.getBoundingClientRect().top + window.scrollY - off + 42, behavior:'smooth'}); }, 0); }}); last = j.col; }); return out; })()}, stockShopChips: stockShopChips, stockChips: stockChips, stockRows: stockRows, stockEmpty: stockCols.length === 0 && (s.stockView||'shelf') !== 'shelf',
       restockQty: s.restockQty, restockMemo: s.restockMemo, receipts: receipts,
       onRQty: function(e){ self.setState({restockQty:e.target.value}); },
       onRMemo: function(e){ self.setState({restockMemo:e.target.value}); },
