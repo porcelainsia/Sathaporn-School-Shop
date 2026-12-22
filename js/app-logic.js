@@ -1758,8 +1758,8 @@ export class Component extends DCLogic {
         var fire = function(){ try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch(e){ self.flash('พิมพ์ไม่ได้ในหน้านี้'); } setTimeout(function(){ fr.remove(); }, 60000); };
         if (dd.fonts && dd.fonts.ready) dd.fonts.ready.then(function(){ setTimeout(fire, 150); }); else setTimeout(fire, 600);
       };
-      var pullOne = function(p, info){
-        var b = info.brands.filter(function(x){ return x.k === info.onKey && x.left > 0; })[0] || info.brands.filter(function(x){ return x.left > 0; })[0];
+      var pullOne = function(p, info, key){
+        var b = (key && info.brands.filter(function(x){ return x.k === key && x.left > 0; })[0]) || info.brands.filter(function(x){ return x.k === info.onKey && x.left > 0; })[0] || info.brands.filter(function(x){ return x.left > 0; })[0];
         if (!b) return null;
         var u = {id:'u'+Date.now().toString(36)+Math.floor(Math.random()*1e3), pid:p.id, key:b.k, code:b.code, date:TODAY, packs:1, add:b.per||1};
         return {rec:u, key:b.k, per:b.per||1};
@@ -1812,10 +1812,16 @@ export class Component extends DCLogic {
       if (!shopU){
         groups.forEach(function(g){
           var cr = g.items.map(function(p){ var info = stInfo(p); if (!info.known) return null; var lo = lowShelf(info);
-            return {name: tagName(p), n: String(info.room), has: info.room > 0, out: info.room <= 0, cls:'shcr'+(info.room > 0 ? '' : ' out'), up: info.room > 0 && lo,
-              upAria:'หยิบ '+(p.short || p.name)+' ขึ้นชั้น 1 แพ็ค',
-              pull: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (!pullOne(p, info)){ self.flash('ห้องเก็บหมดแล้ว'); return; }
-                self.setState({shAsk:{pids:[p.id]}}); }}; }).filter(Boolean);
+            // one box per item with its whole name; one line per brand, each with its own ↑
+            var bs = info.brands.filter(function(b){ return b.bought || b.pulled; }).sort(function(x, y){ return (y.k === info.onKey) - (x.k === info.onKey) || (y.left > 0) - (x.left > 0); });
+            if (!bs.length) return null;
+            var nm = p.short || String(p.name).split(' · ')[0]; if (p.cat === 'tools' && p.grp && nm.indexOf(p.grp) < 0) nm = String(p.name).split(' · ')[0];
+            return {name: nm, total: info.room > 0 ? info.room+' ชิ้น' : 'หมด', cls:'shcr'+(info.room > 0 ? '' : ' out'),
+              brands: bs.map(function(b){ var can = b.left > 0 && !info.off;
+                return {name: b.label || b.code || 'ไม่ระบุยี่ห้อ', full: (b.label || b.code)+': แพ็คละ '+b.per+' ชิ้น', q: b.left+' แพ็ค', cls:'crb'+(b.left > 0 ? '' : ' z'), upCls:'crup'+(can ? (lo ? ' go' : '') : ' dis'),
+                  aria:'หยิบ '+nm+' '+(b.label || '')+' ขึ้นชั้น 1 แพ็ค',
+                  pull: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (b.left <= 0){ self.flash('ห้องเก็บหมดแล้ว'); return; } if (info.off){ self.flash('พักขายอยู่ เปิดขายก่อน'); return; }
+                    self.setState({shAsk:{pids:[p.id], key:b.k}}); }}; })}; }).filter(Boolean);
           if (cr.length) shelf.crates.push({name:g.name, list:cr});
         });
         shelf.hasCrates = shelf.crates.length > 0; shelf.noCrates = !shelf.hasCrates; shelf.storeSub = 'ลังของ'+shDef[1];
@@ -1826,15 +1832,15 @@ export class Component extends DCLogic {
         // confirmation before packs leave the storeroom: what goes up, and what the shelf and storeroom become
         if (s.shAsk && s.shAsk.pids && s.shAsk.pids.length){
           var askRows = [];
-          s.shAsk.pids.forEach(function(id){ var p = PMAP[id]; if (!p) return; var info = stInfo(p), r0 = pullOne(p, info); if (!r0) return;
+          s.shAsk.pids.forEach(function(id){ var p = PMAP[id]; if (!p) return; var info = stInfo(p), r0 = pullOne(p, info, s.shAsk.key); if (!r0) return;
             var bl = info.brands.filter(function(b){ return b.k === r0.key; })[0] || {};
-            askRows.push({name: p.short || p.name, brand: (bl.label || r0.key)+': แพ็คละ '+r0.per, add: '+'+r0.per, from: String(info.shelf), to: String(info.shelf + r0.per), left: 'ห้องเก็บเหลือ '+Math.max(0, (bl.left||1) - 1)+' แพ็ค'}); });
+            askRows.push({name: p.short || p.name, brand: bl.label || r0.key, add: '+'+r0.per, from: String(info.shelf), to: String(info.shelf + r0.per), left: 'ห้องเก็บเหลือ '+Math.max(0, (bl.left||1) - 1)+' แพ็ค'}); });
           var closeAsk = function(){ self.setState({shAsk:null}); };
           shelf.ask = {open: askRows.length > 0, rows: askRows, title: 'หยิบของขึ้นชั้นวาง',
             sub: askRows.length === 1 ? '1 แพ็คจากห้องเก็บ' : askRows.length+' รายการ: รายการละ 1 แพ็ค', close: closeAsk,
             ok: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
               var add = [], rs = [], sh = Object.assign({}, self.state.shelf||{});
-              (self.state.shAsk && self.state.shAsk.pids || []).forEach(function(id){ var p = PMAP[id]; if (!p) return; var r0 = pullOne(p, stInfo(p)); if (r0){ rs.push(r0); add.push(r0.rec); if (!sh[id]) sh[id] = r0.key; } });
+              (self.state.shAsk && self.state.shAsk.pids || []).forEach(function(id){ var p = PMAP[id]; if (!p) return; var r0 = pullOne(p, stInfo(p), self.state.shAsk.key); if (r0){ rs.push(r0); add.push(r0.rec); if (!sh[id]) sh[id] = r0.key; } });
               if (!rs.length){ self.setState({shAsk:null}); self.flash('ห้องเก็บหมดแล้ว'); return; }
               self.setState(Object.assign({pulls:add.concat(self.state.pulls||[]), shelf:sh, shAsk:null}, pullApply(rs)));
               self.flash(rs.length === 1 ? 'หยิบ '+askRows[0].name+' ขึ้นชั้นแล้ว (+'+rs[0].per+')' : 'หยิบขึ้นชั้นแล้ว '+rs.length+' แพ็ค'); }};
