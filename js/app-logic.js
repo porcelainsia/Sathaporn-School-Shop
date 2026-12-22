@@ -1854,9 +1854,9 @@ export class Component extends DCLogic {
           var setQ = function(d){ return function(){ self.setState({subQ:String(Math.max(1, Math.min(Math.max(1, sx0.left||0), (nQ||0) + d)))}); }; };
           var pick = function(k, v, l, ic, on){ return {label:l, icoM:icoStyle(ic), cls:'segb'+(on ? ' on' : ''), pick:function(){ var o = {}; o[k] = v; self.setState(o); }}; };
           var doSell = function(){ if (!okQ){ self.flash(sx0.left > 0 ? 'ใส่จำนวนที่ขาย' : sx0.name+' หมดแล้ว'); return; }
-            var pay = self.state.subPay === 'transfer' ? 'transfer' : 'cash', cur = (self.state.subs||[]).filter(function(x){ return x.id === sx0.id; })[0];
+            var st = self.state, pay = st.subPay === 'transfer' ? 'transfer' : 'cash', cur = (self.state.subs||[]).filter(function(x){ return x.id === sx0.id; })[0];
             if (!cur || (cur.left||0) < nQ){ self.flash('เหลือ '+(cur ? cur.left||0 : 0)+' '+sx0.unit); return; }
-            var rec = {id:'v'+Date.now().toString(36)+Math.floor(Math.random()*1e4), date:TODAY, at:nowHM(), n:nQ, price:cur.price, cost:cur.cost, pay:pay, by: self.state.role === 'owner' ? DATA.myName : 'สมใจ'};
+            var rec = {id:'v'+Date.now().toString(36)+Math.floor(Math.random()*1e4), date:TODAY, at:nowHM(), n:nQ, price:cur.price, cost:cur.cost, pay:pay, by: DATA.myName};
             self.setState({subs:self.state.subs.map(function(x){ return x.id === sx0.id ? Object.assign({}, x, {left:x.left - nQ, sales:[rec].concat(x.sales||[])}) : x; }), subId:null, subN:null, subP:null, subQ:'1'});
             self.flash('ขาย '+sx0.name+' ×'+nQ+' แล้ว: '+baht2(nQ*cur.price)); };
           var hist = (sx0.log||[]).map(function(g){ return {k:g.date+' '+g.at, d:thD2(g.date)+' '+g.at, by:g.by, t:g.from+' → '+g.to}; }).concat((sx0.sales||[]).map(function(g){ return {k:g.date+' '+g.at, d:thD2(g.date)+' '+g.at, by:g.by, t:'ขาย '+g.n}; })).sort(function(a, b){ return a.k < b.k ? 1 : a.k > b.k ? -1 : 0; });
