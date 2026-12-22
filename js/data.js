@@ -63,7 +63,7 @@ export const DATA = {
   today: bangkokDate(), test: TEST,
   auth: 'login', role: 'none', me: '', myName: '', user: null,
   products: [], sales: [], receipts: [], batches: {}, demand: [], names: {}, rosters: [],
-  closes: [], dMoves: [], merges: [], adjusts: [], costs: [], pulls: [], shelf: {}, offSale: {}, sorder: [], dStart: { date: bangkokDate(), amt: 0 }, staff: [],
+  closes: [], dMoves: [], merges: [], adjusts: [], costs: [], pulls: [], shelf: {}, offSale: {}, subs: [], sorder: [], dStart: { date: bangkokDate(), amt: 0 }, staff: [],
   lastBackup: '', lastBackupAt: '', devices: [], deviceId: '',
   signIn, signOut
 };
@@ -238,6 +238,7 @@ function buildAll(){
   // packs moved from the storeroom to the shelf, and the brand each item is sold as now
   DATA.pulls = Object.entries(RAW[C.pulls] || {}).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => b.date.localeCompare(a.date));
   DATA.shelf = set.shelf || {};
+  DATA.subs = set.subs || []; // subsidy leftovers (ห้องเงินอุดหนุน), outside the shop's stock
   DATA.offSale = set.offSale || {}; // stationery the shop is not selling for now (พักขาย)
   DATA.adjusts = Object.entries(RAW[C.adjusts] || {}).map(([id, d]) => Object.assign({ id }, d)).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
   DATA.lastBackup = set.lastBackup || ''; DATA.lastBackupAt = set.lastBackupAt || '';
@@ -323,7 +324,7 @@ export function listen(appLogic){
       try {
         APP.setState({ sales: DATA.sales, stock, prices, receipts: DATA.receipts, batches: DATA.batches, demand: DATA.demand,
           closes: DATA.closes, dMoves: DATA.dMoves, merges: DATA.merges, names: Object.assign({}, s.names, DATA.names),
-          rosters: DATA.rosters, staff: DATA.staff, dStart: DATA.dStart, adjusts: DATA.adjusts, costs: DATA.costs, pulls: DATA.pulls, shelf: DATA.shelf, offSale: DATA.offSale, sorder: DATA.sorder });
+          rosters: DATA.rosters, staff: DATA.staff, dStart: DATA.dStart, adjusts: DATA.adjusts, costs: DATA.costs, pulls: DATA.pulls, shelf: DATA.shelf, offSale: DATA.offSale, subs: DATA.subs, sorder: DATA.sorder });
       } finally { applying = false; }
     }, err => console.error('listen failed', k, err));
   });
@@ -466,7 +467,7 @@ export function persist(prev, next){
   if (prev.names !== next.names || prev.rosters !== next.rosters){
     q(() => setDoc(doc(db, C.meta, 'students'), { names: clean(next.names || {}), rosters: clean(next.rosters || []) }));
   }
-  const S = ['dStart', 'staff', 'lastBackup', 'lastBackupAt', 'sorder', 'shelf', 'offSale'];
+  const S = ['dStart', 'staff', 'lastBackup', 'lastBackupAt', 'sorder', 'shelf', 'offSale', 'subs'];
   if (S.some(k => prev[k] !== next[k])){
     const o = {}; S.forEach(k => { if (next[k] !== undefined) o[k] = clean(next[k]); });
     q(() => setDoc(doc(db, C.meta, 'settings'), o, { merge: true }));

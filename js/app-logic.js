@@ -41,6 +41,8 @@ var RX_SAMPLE = {store:'Makro', date:'2026-10-22', no:'004912238871', total:508,
   {code:'8850000112233', desc:'ดั๊บเบิ้ลเอ ปากกาเจล 0.5 สีน้ำเงิน แพ็ค 12', qty:1, packPrice:34, per:12}]};
 // Packs moved from the storeroom to the shelf, and which brand each item is sold as now.
 var SEED_PULLS = DATA.pulls;
+// leftovers of the stationery bought with the student subsidy (เงินอุดหนุน): their own room, never part of the shop stock
+var SEED_SUBS = DATA.subs;
 var SEED_SHELF = DATA.shelf;
 var RX_STORES = ['Makro',"Lotus's",'Big C','OfficeMate','B2S','7-Eleven'];
 /* ===== shelf view drawings (flat): baskets and folded stacks that fill with the stock, as SVG strings ===== */
@@ -341,7 +343,7 @@ export class Component extends DCLogic {
       importStep:0, fileChosen:false, termInput:'2/2569', effDate:TODAY, doneTerm:'', doneEff:'',
       staff:DATA.staff, newStaff:'',
       devices:DATA.devices, myDevice:DATA.deviceId, dvName:null, dvNameVal:'', dvOut:null,
-      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, shelfTab:{}, shelfCap:{}, shFillAsk:false, shAsk:null, pullAll:false, offSale:DATA.offSale, csOpen:false, csVals:{}, csDate:null, csQ:'', npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
+      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, shelfTab:{}, shelfCap:{}, shFillAsk:false, shAsk:null, pullAll:false, subs:SEED_SUBS.slice(), subId:null, subN:null, subP:null, offSale:DATA.offSale, csOpen:false, csVals:{}, csDate:null, csQ:'', npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
       transferEmail:'', transferStep:0, toast:''
     };
   }
@@ -1711,7 +1713,7 @@ export class Component extends DCLogic {
     // shelf view: the shop drawn as shelves. Stationery: two shelves (general and scout), 4 baskets per ชั้น, plus the storeroom
     // ลัง from store receipts. Uniform: one shelf per category, 8 folded stacks per ชั้น, no storeroom.
     var shOn = (s.stockView||'shelf') === 'shelf';
-    var shelf = {on: shOn, tabs: [], tiers: [], crates: [], u: shopU, s: !shopU, ask: {open:false, rows:[]}};
+    var shelf = {on: shOn, tabs: [], tiers: [], crates: [], u: shopU, s: !shopU, ask: {open:false, rows:[]}, subs:[], sub:{open:false, log:[]}};
     if (shOn){
       var shKey = s.shelfTab && s.shelfTab[shopU ? 'u' : 's'];
       var shDefs = shopU ? [['top','เสื้อ','shirt'],['bottom','ท่อนล่าง','pants'],['set','ชุดเต็มตัว','set']] : [['gen','ชั้นทั่วไป','pencil'],['scout','ชั้นลูกเสือ','scissors']];
@@ -1824,6 +1826,27 @@ export class Component extends DCLogic {
                     self.setState({shAsk:{pids:[p.id], key:b.k}}); }}; })}; }).filter(Boolean);
           if (cr.length) shelf.crates.push({name:g.name, list:cr});
         });
+        // the subsidy room: counted on its own, not in the shop's stock, alerts or purchase requests
+        var subs = s.subs || [];
+        shelf.hasSubs = subs.length > 0;
+        shelf.subTot = subs.reduce(function(a, x){ return a + (x.left||0); }, 0); shelf.subVal = baht(subs.reduce(function(a, x){ return a + (x.left||0)*(x.price||0); }, 0));
+        shelf.subs = subs.map(function(x){ return {name:x.name, brand:x.brand, full:x.full||x.brand, left:x.left||0, of:'/ '+x.bought+' '+x.unit, price: baht2(x.price), cost: baht2(x.cost), cls:'shcr kb'+(x.left > 0 ? '' : ' out'),
+          open:function(){ self.setState({subId:x.id, subN:null, subP:null}); }}; });
+        var sx0 = subs.filter(function(x){ return x.id === s.subId; })[0];
+        if (sx0){
+          var sN = s.subN != null ? s.subN : String(sx0.left), sP = s.subP != null ? s.subP : String(sx0.price), nN = parseInt(sN, 10), nP = Number(sP);
+          var okS = sN !== '' && nN >= 0 && nN <= sx0.bought && sP !== '' && nP >= 0, chS = nN !== sx0.left || nP !== sx0.price;
+          var setN = function(d){ return function(){ self.setState({subN:String(Math.max(0, Math.min(sx0.bought, (nN||0) + d)))}); }; };
+          shelf.sub = {open:true, name:sx0.name, full:sx0.full||sx0.brand, date:thD2(sx0.date), unit:sx0.unit, left:sx0.left, bought:sx0.bought, price:baht2(sx0.price), cost:baht2(sx0.cost), n:sN, p:sP, owner:isOwner,
+            minus:setN(-1), plus:setN(1), onN:function(e){ self.setState({subN:e.target.value.replace(/\D/g, '')}); }, onP:function(e){ self.setState({subP:e.target.value}); },
+            warn: sN !== '' && nN > sx0.bought ? 'มากกว่าที่ซื้อมา ('+sx0.bought+')' : '', hasWarn: sN !== '' && nN > sx0.bought,
+            goCls:'btn'+(okS && chS ? '' : ' dis'), close:function(){ self.setState({subId:null, subN:null, subP:null}); },
+            log:(sx0.log||[]).slice(0, 5).map(function(g){ return {d:thD2(g.date)+' '+g.at, by:g.by, t:g.from+' → '+g.to}; }), hasLog:(sx0.log||[]).length > 0,
+            go:function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (!okS || !chS) return;
+              self.setState({subs:(self.state.subs||[]).map(function(x){ if (x.id !== sx0.id) return x;
+                return Object.assign({}, x, {left:nN, price:nP, log: nN === x.left ? (x.log||[]) : [{date:TODAY, at:nowHM(), from:x.left, to:nN, by:DATA.myName}].concat(x.log||[]).slice(0, 60)}); }), subId:null, subN:null, subP:null});
+              self.flash('บันทึก '+sx0.name+' แล้ว'); }};
+        }
         shelf.hasCrates = shelf.crates.length > 0; shelf.noCrates = !shelf.hasCrates; shelf.storeSub = 'ลังของ'+shDef[1];
         var nn = needList.length;
         shelf.fillLabel = nn ? 'เติมชั้นวาง ('+nn+')' : 'เติมชั้นวาง'; shelf.fillCls = 'btn shb'+(nn ? '' : ' dis');
