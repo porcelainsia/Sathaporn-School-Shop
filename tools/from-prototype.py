@@ -54,6 +54,7 @@ live = sub_once(live, "var user = isOwner ? {name:DATA.myName, role:'เจ้�
 live = sub_block(live, 'var SAMPLE_DEVICES = [', '\n];', 'var SAMPLE_DEVICES = DATA.devices;')
 live = sub_once(live, "var DEVICE_ME = '[อีเมลของคุณ]';", "var DEVICE_ME = DATA.me;")
 live = sub_once(live, "devices:SAMPLE_DEVICES, myDevice:'d-this',", "devices:DATA.devices, myDevice:DATA.deviceId,")
+live = sub_once(live, "offSale:{},", "offSale:DATA.offSale,")
 live = sub_once(live, "adjusts:[], sorder:[],", "adjusts:DATA.adjusts, sorder:DATA.sorder,")
 live = sub_block(live, 'var SEED_COSTS = [', '\n];', 'var SEED_COSTS = DATA.costs;')
 live = sub_block(live, 'var SEED_PULLS = [', '\n];', 'var SEED_PULLS = DATA.pulls;')

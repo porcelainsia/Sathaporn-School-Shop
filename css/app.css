@@ -2211,6 +2211,8 @@ input,select,textarea{font-size:16px}
 .shtab small{font:400 12px 'Kanit',sans-serif;color:var(--muted)}
 .shbd{height:22px;padding:0 8px;border-radius:999px;background:#FFF1E2;color:#8F3F05;border:1px solid #F6D9B8;font:600 12px/20px 'Kanit',sans-serif}
 .shtab.on{border:1.5px solid var(--sh);background:var(--s-tint)}.shtab.on b{font-weight:600}.shtab.on .gico{background:var(--sh);color:#fff}
+.salerow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;font-weight:600}
+@media (max-width:760px){.salerow{flex-direction:column;align-items:stretch}.salerow .seg{display:flex}.salerow .segb{flex:1}}
 .sharows{display:flex;flex-direction:column;gap:8px}
 .sharow{border:1px solid var(--line,#E3E8E6);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
 .sharow .l1,.sharow .l2{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
