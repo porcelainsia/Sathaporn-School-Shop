@@ -1718,7 +1718,7 @@ export class Component extends DCLogic {
       // stationery: what is in the storeroom = packs bought minus packs taken to the shelf, per brand
       var stInfo = function(p){
         var br = {}, keys = [];
-        (s.costs||[]).forEach(function(c){ if (c.pid !== p.id) return; var k = brandKey(c); if (!br[k]){ br[k] = {k:k, code:c.code||'', bought:0, pulled:0, per:1, label:c.label||c.desc||''}; keys.push(k); } if (c.cost){ br[k].bought += Number(c.qty)||0; br[k].per = Number(c.per)||br[k].per; } });
+        (s.costs||[]).forEach(function(c){ if (c.pid !== p.id) return; var k = brandKey(c); if (!br[k]){ br[k] = {k:k, code:c.code||'', bought:0, pulled:0, per:1, label:c.label||c.desc||''}; keys.push(k); } if (c.cost){ br[k].bought += Number(c.qty)||0; br[k].per = Number(c.per)||br[k].per; } else if (br[k].per === 1) br[k].per = Number(c.per)||1; });
         (s.pulls||[]).forEach(function(u){ if (u.pid === p.id && br[u.key]) br[u.key].pulled += Number(u.packs)||0; });
         var room = 0, list = keys.map(function(k){ var b = br[k]; b.left = Math.max(0, b.bought - b.pulled); room += b.left * b.per; return b; });
         var total = s.stock[p.id]||0, onKey = (s.shelf||{})[p.id], onB = onKey && br[onKey];
@@ -1726,6 +1726,36 @@ export class Component extends DCLogic {
         return {known: keys.length > 0, room: room, shelf: shelfN, cap: cap, brands: list, onKey: onKey};
       };
       var lowShelf = function(i){ return i.shelf < i.cap / 2; };
+      // a blank paper count sheet for the storeroom: one line per brand (pack size, packs in the app) and a spare line per item
+      shelf.print = function(){
+        var esc = function(t){ return String(t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+        var part = function(k, title){
+          var gs = [], gb = {};
+          shItems(k).forEach(function(p){ var g = p.grp || 'อื่นๆ'; if (!gb[g]){ gb[g] = {name:g, items:[]}; gs.push(gb[g]); } gb[g].items.push(p); });
+          return '<h2>'+esc(title)+'</h2>'+gs.map(function(g){
+            return '<table><caption>'+esc(g.name)+'</caption><thead><tr><th class="it">รายการ</th><th>ยี่ห้อ</th><th class="n">ชิ้นต่อแพ็ค</th><th class="n">ในระบบ (แพ็ค)</th><th class="n">นับได้ (แพ็ค)</th><th class="n">เศษ (ชิ้น)</th></tr></thead>'+
+              g.items.map(function(p){ var bs = stInfo(p).brands, nm = esc((p.short || String(p.name).split(' · ')[0])+(p.cat === 'tools' && p.sub ? ' ('+p.sub+')' : ''));
+                var rows = bs.map(function(b){ return '<td>'+esc(b.label || b.code || '')+'</td><td class="n'+(b.per > 1 ? '' : ' box')+'">'+(b.per > 1 ? b.per : '')+'</td><td class="n">'+b.left+'</td><td class="box"></td><td class="box"></td>'; });
+                rows.push('<td></td><td class="box"></td><td></td><td class="box"></td><td class="box"></td>');
+                return '<tbody>'+rows.map(function(c, i){ return '<tr>'+(i ? '' : '<th class="it" rowspan="'+rows.length+'">'+nm+'</th>')+c+'</tr>'; }).join('')+'</tbody>'; }).join('')+'</table>'; }).join('');
+        };
+        var html = '<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบนับห้องเก็บของ</title><link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600&display=swap" rel="stylesheet"><style>'+
+          '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Kanit,sans-serif;font-size:11pt;color:#111;margin:0}'+
+          'header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5pt solid #111;padding-bottom:6pt;margin-bottom:6pt}h1{font-size:16pt;margin:0}'+
+          '.meta{display:flex;gap:18pt;font-size:10.5pt}.meta span{display:inline-block;min-width:110pt;border-bottom:1pt dotted #555}'+
+          '.how{font-size:10pt;margin:0 0 8pt}h2{font-size:13pt;margin:12pt 0 4pt;break-after:avoid}'+
+          'table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 10pt}caption{text-align:left;font-weight:600;font-size:11.5pt;padding:0 0 3pt;break-after:avoid}thead{display:table-header-group}'+
+          'thead th{font-size:8.5pt;font-weight:400;color:#444;text-align:left;border-bottom:1pt solid #111;padding:2pt 4pt}tbody{break-inside:avoid;border-bottom:1pt solid #777}'+
+          'td{border-bottom:.6pt solid #ccc;padding:0 4pt;height:18.5pt}tbody th{font-weight:600;text-align:left;vertical-align:top;padding:1.5pt 4pt}'+
+          '.it{width:31%}.n{width:11.5%}thead .n,td.n{text-align:right}td.box{border:1pt solid #111}</style></head><body><header><h1>ใบนับห้องเก็บของ</h1>'+
+          '<div class="meta">วันที่นับ <span></span> ผู้นับ <span></span></div></header>'+
+          '<p class="how">ไม่นับของบนชั้นวาง: แพ็คที่ยังไม่เปิดลงช่องแพ็ค แพ็คที่เปิดแล้วลงช่องเศษเป็นชิ้น ยี่ห้ออื่นเขียนในบรรทัดว่าง</p>'+
+          part('gen', 'ของทั่วไป')+part('scout', 'ของลูกเสือ')+'</body></html>';
+        var fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+        document.body.appendChild(fr); var dd = fr.contentWindow.document; dd.open(); dd.write(html); dd.close();
+        var fire = function(){ try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch(e){ self.flash('พิมพ์ไม่ได้ในหน้านี้'); } setTimeout(function(){ fr.remove(); }, 60000); };
+        if (dd.fonts && dd.fonts.ready) dd.fonts.ready.then(function(){ setTimeout(fire, 150); }); else setTimeout(fire, 600);
+      };
       var pullOne = function(p, info){
         var b = info.brands.filter(function(x){ return x.k === info.onKey && x.left > 0; })[0] || info.brands.filter(function(x){ return x.left > 0; })[0];
         if (!b) return null;
