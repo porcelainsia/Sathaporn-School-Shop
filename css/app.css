@@ -2228,7 +2228,7 @@ input,select,textarea{font-size:16px}
 .bcn{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .bcn small{display:block;font:400 12px/16px 'Kanit',sans-serif;color:var(--muted)}.bcn b{display:block;font:600 15px/24px 'Kanit',sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}.bcn b.brp{color:#1E7A46}.bcn b.brp.bad{color:#B3261E}.bcn b.brp.mute,.bcn b.z{color:#9AA2A8}
 .bct{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
-.mpanel .msec .sstep.qst{height:44px;box-sizing:border-box}
+.mpanel .msec .sstep.qst{height:44px;box-sizing:border-box;margin-top:1px}
 .bcadd{display:flex;justify-content:flex-end}
 @media (min-width:761px){.bcadd > .btn{flex:0 0 auto;width:auto;min-width:88px}}
 .brhead .fptitle{margin-bottom:0}.brdate .inp{height:36px}

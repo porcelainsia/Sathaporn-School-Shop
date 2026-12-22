@@ -2006,7 +2006,7 @@ export class Component extends DCLogic {
         var store = g.bought ? 'ซื้อ '+g.bought+' แพ็ค · ขึ้นชั้นแล้ว '+pulled+' · '+(left > 0 ? 'เหลือในคลัง '+left+' แพ็ค' : 'คลังหมดแล้ว') : (pulled ? 'ขึ้นชั้นแล้ว '+pulled+' แพ็ค' : '');
         var gPer = Number((g.last || g.any).per)||1, canUp = left > 0; roomN += Math.max(0, left) * gPer; roomK = roomK || g.bought > 0;
         return {cardCls:'bc'+(on ? ' on' : ''), asking: asking, binCls:'bcb bin'+(asking ? ' ask' : ''), onCls:'bcb sel'+(on ? ' on' : ''), onStr: on ? 'true' : 'false', upCls:'bcb up'+(canUp ? '' : ' dis'),
-          vCost: c ? baht2(c.cost) : '—', vProfit: c && bPrice ? baht2(pf) : '—', vPer: gPer > 1 ? gPer+' ชิ้น' : '—', vLeft: g.bought || pulled ? Math.max(0, left)+' แพ็ค' : '—', leftCls: (g.bought || pulled) && left <= 0 ? 'z' : '',
+          vCost: c ? baht2(c.cost) : '—', vProfit: c && bPrice ? (pf < 0 ? '−' : '')+baht2(Math.abs(pf)) : '—', vPer: gPer > 1 ? gPer+' ชิ้น' : '—', vLeft: g.bought || pulled ? Math.max(0, left)+' แพ็ค' : '—', leftCls: (g.bought || pulled) && left <= 0 ? 'z' : '',
           code: g.code||'', hasCode: !!g.code, shop: (c && c.store)||'', hasShop: !!(c && c.store), buyD: c ? thD2(c.date) : '', hasTags: !!(g.code || (c && c.store)),
           name: g.label || (g.desc || 'ไม่มีชื่อ').slice(0, 60), full: g.desc || g.label || '', hasFull: !!(g.label && g.desc && g.desc !== g.label),
           meta: [g.code ? 'รหัส '+g.code : '', c && c.store, c ? 'ซื้อล่าสุด '+thDate(c.date) : 'ยังไม่มีราคาทุน'].filter(Boolean).join(' · '),
