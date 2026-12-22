@@ -1718,7 +1718,7 @@ export class Component extends DCLogic {
       // stationery: what is in the storeroom = packs bought minus packs taken to the shelf, per brand
       var stInfo = function(p){
         var br = {}, keys = [];
-        (s.costs||[]).forEach(function(c){ if (c.pid !== p.id) return; var k = brandKey(c); if (!br[k]){ br[k] = {k:k, code:c.code||'', bought:0, pulled:0, per:1, label:c.label||c.desc||''}; keys.push(k); } if (c.cost){ br[k].bought += Number(c.qty)||0; br[k].per = Number(c.per)||br[k].per; } else if (br[k].per === 1) br[k].per = Number(c.per)||1; });
+        (s.costs||[]).forEach(function(c){ if (c.pid !== p.id) return; var k = brandKey(c); if (!br[k]){ br[k] = {k:k, code:c.code||'', bought:0, pulled:0, per:1, label:c.label||c.desc||''}; keys.push(k); } br[k].bought += Number(c.qty)||0; if (c.cost || br[k].per === 1) br[k].per = Number(c.per)||br[k].per; });
         (s.pulls||[]).forEach(function(u){ if (u.pid === p.id && br[u.key]) br[u.key].pulled += Number(u.packs)||0; });
         var room = 0, list = keys.map(function(k){ var b = br[k]; b.left = Math.max(0, b.bought - b.pulled); room += b.left * b.per; return b; });
         var total = s.stock[p.id]||0, onKey = (s.shelf||{})[p.id], onB = onKey && br[onKey];
@@ -1978,7 +1978,7 @@ export class Component extends DCLogic {
       (s.costs||[]).forEach(function(c){ if (c.pid !== ep.id) return; var k = brandKey(c);
         if (!bMap[k]){ bMap[k] = {k:k, last:null, any:c, n:0, ids:[], bought:0, label:''}; bKeys.push(k); }
         var g = bMap[k]; g.ids.push(c.id); if (c.label && !g.label) g.label = c.label; if (c.code) g.code = c.code; if (c.desc && !g.desc) g.desc = c.desc;
-        if (c.cost){ g.n++; g.bought += Number(c.qty)||0; if (!g.last || c.date > g.last.date) g.last = c; } });
+        g.bought += Number(c.qty)||0; if (c.cost){ g.n++; if (!g.last || c.date > g.last.date) g.last = c; } });
       var myPulls = (s.pulls||[]).filter(function(u){ return u.pid === ep.id; }).sort(function(a, b){ return b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)); });
       var bList = bKeys.map(function(k){ return bMap[k]; }).sort(function(a, b){ return (a.k === onKey ? -1 : 0) - (b.k === onKey ? -1 : 0) || (a.last ? a.last.cost : 1e9) - (b.last ? b.last.cost : 1e9); });
       var cheapest = null; bList.forEach(function(g){ if (g.last && (!cheapest || g.last.cost < cheapest.last.cost)) cheapest = g; });
