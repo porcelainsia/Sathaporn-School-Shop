@@ -343,7 +343,7 @@ export class Component extends DCLogic {
       importStep:0, fileChosen:false, termInput:'2/2569', effDate:TODAY, doneTerm:'', doneEff:'',
       staff:DATA.staff, newStaff:'',
       devices:DATA.devices, myDevice:DATA.deviceId, dvName:null, dvNameVal:'', dvOut:null,
-      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, shelfTab:{}, shelfCap:{}, shFillAsk:false, shAsk:null, pullAll:false, subs:SEED_SUBS.slice(), subId:null, subN:null, subP:null, offSale:DATA.offSale, csOpen:false, csVals:{}, csDate:null, csQ:'', npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
+      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, shelfTab:{}, shelfCap:{}, shFillAsk:false, shAsk:null, pullAll:false, subs:SEED_SUBS.slice(), subId:null, subN:null, subP:null, subQ:'1', subMode:'sell', subPay:'cash', svAll:false, svDel:null, offSale:DATA.offSale, csOpen:false, csVals:{}, csDate:null, csQ:'', npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
       transferEmail:'', transferStep:0, toast:''
     };
   }
@@ -1829,20 +1829,46 @@ export class Component extends DCLogic {
         // the subsidy room: counted on its own, not in the shop's stock, alerts or purchase requests
         var subs = s.subs || [];
         shelf.hasSubs = subs.length > 0;
-        shelf.subTot = subs.reduce(function(a, x){ return a + (x.left||0); }, 0); shelf.subVal = baht(subs.reduce(function(a, x){ return a + (x.left||0)*(x.price||0); }, 0));
+        shelf.subTot = subs.reduce(function(a, x){ return a + (x.left||0); }, 0); 
+        // vault sales live on each item (item.sales) and never touch the shop's sales or the cash drawer
+        var vs = []; subs.forEach(function(x){ (x.sales||[]).forEach(function(v){ vs.push({v:v, x:x}); }); });
+        vs.sort(function(a, b){ var p = a.v.date+' '+a.v.at, q = b.v.date+' '+b.v.at; return p === q ? (a.v.id < b.v.id ? 1 : -1) : (p < q ? 1 : -1); });
+        var vSum = function(t){ return baht(vs.reduce(function(a, r){ return a + (t(r.v) ? r.v.n*r.v.price : 0); }, 0)); };
+        shelf.subSt = [{k:'เหลือ', v:shelf.subTot+' ชิ้น'}, {k:'มูลค่าคงเหลือ', v:baht(subs.reduce(function(a, x){ return a + (x.left||0)*(x.price||0); }, 0))},
+          {k:'ขายวันนี้', v:vSum(function(v){ return v.date === TODAY; })}, {k:'เงินสด', v:vSum(function(v){ return v.pay !== 'transfer'; })}, {k:'เงินโอน', v:vSum(function(v){ return v.pay === 'transfer'; })}, {k:'ขายรวม', v:vSum(function(){ return true; })}];
+        shelf.svNone = !vs.length; shelf.svMore = vs.length > 10; shelf.svMoreL = s.svAll ? 'ย่อรายการ' : 'ทั้งหมด ('+vs.length+')'; shelf.svAll = function(){ self.setState({svAll:!self.state.svAll}); };
+        shelf.sales = (s.svAll ? vs : vs.slice(0, 10)).map(function(r){ var v = r.v, ask = s.svDel === v.id;
+          return {d:thD2(v.date)+' '+v.at, name:r.x.name, by:v.by, q:'×'+v.n, pay:v.pay === 'transfer' ? 'โอน' : 'เงินสด', payM:icoStyle(v.pay === 'transfer' ? 'transfer' : 'cash'), amt:baht2(v.n*v.price), own:isOwner, xCls:'svx'+(ask ? ' ask' : ''), xL: ask ? 'ลบ?' : '×',
+            del:function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (self.state.svDel !== v.id){ self.setState({svDel:v.id}); return; }
+              self.setState({svDel:null, subs:(self.state.subs||[]).map(function(x){ if (x.id !== r.x.id || !(x.sales||[]).some(function(y){ return y.id === v.id; })) return x; var t = (x.left||0) + v.n;
+                return Object.assign({}, x, {left:t, sales:x.sales.filter(function(y){ return y.id !== v.id; }), log:[{date:TODAY, at:nowHM(), from:x.left||0, to:t, by:DATA.myName}].concat(x.log||[]).slice(0, 60)}); })});
+              self.flash('ลบรายการขาย '+r.x.name+' แล้ว (+'+v.n+')'); }}; });
         shelf.subs = subs.map(function(x){ return {name:x.name, brand:x.brand, full:x.full||x.brand, left:x.left||0, of:'/ '+x.bought+' '+x.unit, price: baht2(x.price), cost: baht2(x.cost), cls:'shcr kb'+(x.left > 0 ? '' : ' out'),
-          open:function(){ self.setState({subId:x.id, subN:null, subP:null}); }}; });
+          open:function(){ self.setState({subId:x.id, subN:null, subP:null, subQ:'1', subMode:'sell', subPay:'cash'}); }}; });
         var sx0 = subs.filter(function(x){ return x.id === s.subId; })[0];
         if (sx0){
           var sN = s.subN != null ? s.subN : String(sx0.left), sP = s.subP != null ? s.subP : String(sx0.price), nN = parseInt(sN, 10), nP = Number(sP);
           var okS = sN !== '' && nN >= 0 && nN <= sx0.bought && sP !== '' && nP >= 0, chS = nN !== sx0.left || nP !== sx0.price;
           var setN = function(d){ return function(){ self.setState({subN:String(Math.max(0, Math.min(sx0.bought, (nN||0) + d)))}); }; };
-          shelf.sub = {open:true, name:sx0.name, full:sx0.full||sx0.brand, date:thD2(sx0.date), unit:sx0.unit, left:sx0.left, bought:sx0.bought, price:baht2(sx0.price), cost:baht2(sx0.cost), n:sN, p:sP, owner:isOwner,
+          var sell = !isOwner || s.subMode !== 'edit', nQ = parseInt(s.subQ, 10), okQ = nQ >= 1 && nQ <= (sx0.left||0);
+          var setQ = function(d){ return function(){ self.setState({subQ:String(Math.max(1, Math.min(Math.max(1, sx0.left||0), (nQ||0) + d)))}); }; };
+          var pick = function(k, v, l, ic, on){ return {label:l, icoM:icoStyle(ic), cls:'segb'+(on ? ' on' : ''), pick:function(){ var o = {}; o[k] = v; self.setState(o); }}; };
+          var doSell = function(){ if (!okQ){ self.flash(sx0.left > 0 ? 'ใส่จำนวนที่ขาย' : sx0.name+' หมดแล้ว'); return; }
+            var pay = self.state.subPay === 'transfer' ? 'transfer' : 'cash', cur = (self.state.subs||[]).filter(function(x){ return x.id === sx0.id; })[0];
+            if (!cur || (cur.left||0) < nQ){ self.flash('เหลือ '+(cur ? cur.left||0 : 0)+' '+sx0.unit); return; }
+            var rec = {id:'v'+Date.now().toString(36)+Math.floor(Math.random()*1e4), date:TODAY, at:nowHM(), n:nQ, price:cur.price, cost:cur.cost, pay:pay, by: self.state.role === 'owner' ? DATA.myName : 'สมใจ'};
+            self.setState({subs:self.state.subs.map(function(x){ return x.id === sx0.id ? Object.assign({}, x, {left:x.left - nQ, sales:[rec].concat(x.sales||[])}) : x; }), subId:null, subN:null, subP:null, subQ:'1'});
+            self.flash('ขาย '+sx0.name+' ×'+nQ+' แล้ว: '+baht2(nQ*cur.price)); };
+          var hist = (sx0.log||[]).map(function(g){ return {k:g.date+' '+g.at, d:thD2(g.date)+' '+g.at, by:g.by, t:g.from+' → '+g.to}; }).concat((sx0.sales||[]).map(function(g){ return {k:g.date+' '+g.at, d:thD2(g.date)+' '+g.at, by:g.by, t:'ขาย '+g.n}; })).sort(function(a, b){ return a.k < b.k ? 1 : a.k > b.k ? -1 : 0; });
+          shelf.sub = {isSell:sell, isEdit:!sell, q:s.subQ, qMinus:setQ(-1), qPlus:setQ(1), onQ:function(e){ self.setState({subQ:e.target.value.replace(/\D/g, '')}); }, qWarn:nQ > (sx0.left||0), qWarnT:'เหลือ '+(sx0.left||0)+' '+sx0.unit,
+            modes:[pick('subMode', 'sell', 'ขายสินค้า', 'receipt', sell), pick('subMode', 'edit', 'แก้ไขยอด', 'pencil', !sell)], pays:[pick('subPay', 'cash', 'เงินสด', 'cash', s.subPay !== 'transfer'), pick('subPay', 'transfer', 'โอน', 'transfer', s.subPay === 'transfer')],
+            goL: sell ? 'ขาย '+baht2((okQ ? nQ : 0)*sx0.price) : 'บันทึก',
+            open:true, name:sx0.name, full:sx0.full||sx0.brand, date:thD2(sx0.date), unit:sx0.unit, left:sx0.left, bought:sx0.bought, price:baht2(sx0.price), cost:baht2(sx0.cost), n:sN, p:sP, owner:isOwner,
             minus:setN(-1), plus:setN(1), onN:function(e){ self.setState({subN:e.target.value.replace(/\D/g, '')}); }, onP:function(e){ self.setState({subP:e.target.value}); },
             warn: sN !== '' && nN > sx0.bought ? 'มากกว่าที่ซื้อมา ('+sx0.bought+')' : '', hasWarn: sN !== '' && nN > sx0.bought,
-            goCls:'btn'+(okS && chS ? '' : ' dis'), close:function(){ self.setState({subId:null, subN:null, subP:null}); },
-            log:(sx0.log||[]).slice(0, 5).map(function(g){ return {d:thD2(g.date)+' '+g.at, by:g.by, t:g.from+' → '+g.to}; }), hasLog:(sx0.log||[]).length > 0,
-            go:function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (!okS || !chS) return;
+            goCls:'btn'+((sell ? okQ : okS && chS) ? '' : ' dis'), close:function(){ self.setState({subId:null, subN:null, subP:null}); },
+            log:hist.slice(0, 5), hasLog:hist.length > 0,
+            go: sell ? doSell : function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (!okS || !chS) return;
               self.setState({subs:(self.state.subs||[]).map(function(x){ if (x.id !== sx0.id) return x;
                 return Object.assign({}, x, {left:nN, price:nP, log: nN === x.left ? (x.log||[]) : [{date:TODAY, at:nowHM(), from:x.left, to:nN, by:DATA.myName}].concat(x.log||[]).slice(0, 60)}); }), subId:null, subN:null, subP:null});
               self.flash('บันทึก '+sx0.name+' แล้ว'); }};
