@@ -341,7 +341,7 @@ export class Component extends DCLogic {
       importStep:0, fileChosen:false, termInput:'2/2569', effDate:TODAY, doneTerm:'', doneEff:'',
       staff:DATA.staff, newStaff:'',
       devices:DATA.devices, myDevice:DATA.deviceId, dvName:null, dvNameVal:'', dvOut:null,
-      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, shelfTab:{}, shelfCap:{}, shFillAsk:false, shAsk:null, offSale:DATA.offSale, csOpen:false, csVals:{}, csDate:null, csQ:'', npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
+      adjusts:DATA.adjusts, sorder:DATA.sorder, cntDay:null, shelfTab:{}, shelfCap:{}, shFillAsk:false, shAsk:null, pullAll:false, offSale:DATA.offSale, csOpen:false, csVals:{}, csDate:null, csQ:'', npOpen:false, soGrp:null, costs:SEED_COSTS.slice(), pulls:SEED_PULLS.slice(), shelf:Object.assign({}, SEED_SHELF), pullDate:null, brAdd:false, brCode:'', brLabel:'', brCost:'', rxOpen:false, rxDoc:null, rxLines:null, rxMode:'cost', rxDupAck:false, brDel:null,
       transferEmail:'', transferStep:0, toast:''
     };
   }
@@ -1974,6 +1974,8 @@ export class Component extends DCLogic {
     }
     // brands bought for this item, from store receipts: cheapest first, with the profit at today's price
     edit.brands = []; edit.hasBrands = false; edit.pullRows = [];
+    edit.isS = !!(edit.open && ep.shop === 's'); edit.stockK = edit.isS ? 'บนชั้น' : 'คงเหลือ'; edit.statCls = 'mstats'+(edit.isS ? ' four' : ''); edit.room = '—';
+    if (edit.isS) edit.title = ep.short || String(edit.title).split(' · ')[0];
     edit.canSale = !!(edit.open && ep.shop === 's' && isOwner);
     edit.sale = !edit.canSale ? [] : [['เปิดขาย',false],['พักขาย',true]].map(function(o){ return {label:o[0], cls:'segb'+(!!offS[ep.id] === o[1] ? ' on' : ''), pick:function(){
       var m = Object.assign({}, self.state.offSale||{}); if (!!m[ep.id] === o[1]) return; if (o[1]) m[ep.id] = true; else delete m[ep.id];
@@ -1997,31 +1999,38 @@ export class Component extends DCLogic {
       edit.hasBrands = bList.length > 0; edit.pullDate = pDate;
       edit.onPullDate = function(e){ if (okYMD(e.target.value)) self.setState({pullDate:e.target.value}); };
       edit.brandsNote = 'การ์ดขายจะแสดงยี่ห้อที่วางขายอยู่ กำไรคิดจากราคาขายตอนนี้ '+baht(bPrice);
+      var roomN = 0, roomK = false;
       edit.brands = bList.map(function(g){ var c = g.last, on = g.k === onKey, pulled = 0, lastPull = null, asking = s.brDel === g.k;
         myPulls.forEach(function(u){ if (u.key === g.k){ pulled += Number(u.packs)||0; if (!lastPull) lastPull = u; } });
         var left = g.bought - pulled, pf = c ? bPrice - c.cost : 0, pct = c && bPrice ? Math.round(pf / bPrice * 100) : 0;
         var store = g.bought ? 'ซื้อ '+g.bought+' แพ็ค · ขึ้นชั้นแล้ว '+pulled+' · '+(left > 0 ? 'เหลือในคลัง '+left+' แพ็ค' : 'คลังหมดแล้ว') : (pulled ? 'ขึ้นชั้นแล้ว '+pulled+' แพ็ค' : '');
-        return {name: g.label || (g.desc || 'ไม่มีชื่อ').slice(0, 60), full: g.label && g.desc && g.desc !== g.label ? g.desc.slice(0, 70) : '', hasFull: !!(g.label && g.desc && g.desc !== g.label),
+        var gPer = Number((g.last || g.any).per)||1, canUp = left > 0; roomN += Math.max(0, left) * gPer; roomK = roomK || g.bought > 0;
+        return {cardCls:'bc'+(on ? ' on' : ''), asking: asking, binCls:'bcb bin'+(asking ? ' ask' : ''), onCls:'bcb sel'+(on ? ' on' : ''), onStr: on ? 'true' : 'false', upCls:'bcb up'+(canUp ? '' : ' dis'),
+          vCost: c ? baht2(c.cost) : '—', vProfit: c && bPrice ? baht2(pf) : '—', vPer: gPer > 1 ? gPer+' ชิ้น' : '—', vLeft: g.bought || pulled ? Math.max(0, left)+' แพ็ค' : '—', leftCls: (g.bought || pulled) && left <= 0 ? 'z' : '',
+          code: g.code||'', hasCode: !!g.code, shop: (c && c.store)||'', hasShop: !!(c && c.store), buyD: c ? thD2(c.date) : '', hasTags: !!(g.code || (c && c.store)),
+          name: g.label || (g.desc || 'ไม่มีชื่อ').slice(0, 60), full: g.desc || g.label || '', hasFull: !!(g.label && g.desc && g.desc !== g.label),
           meta: [g.code ? 'รหัส '+g.code : '', c && c.store, c ? 'ซื้อล่าสุด '+thDate(c.date) : 'ยังไม่มีราคาทุน'].filter(Boolean).join(' · '),
           store: store, hasStore: !!store, storeCls: 'brst'+(g.bought && left <= 0 ? ' out' : ''), lastPull: lastPull ? 'ขึ้นชั้นล่าสุด '+thDate(lastPull.date) : '', hasLastPull: !!lastPull,
           cost: c ? baht2(c.cost)+'/ชิ้น' : '—', pack: c && c.per > 1 ? baht2(c.packPrice)+' ÷ '+c.per+' ชิ้น' : '',
           profit: !c ? 'ใส่ทุนได้จากใบเสร็จ' : (bPrice ? (pf >= 0 ? 'กำไร '+baht2(pf)+' ('+pct+'%)' : 'ขาดทุน '+baht2(-pf)) : 'ยังไม่ตั้งราคาขาย'), pCls: 'brp'+(!c ? ' mute' : (pf < 0 ? ' bad' : '')),
           on: on, off: !on, rowCls: 'brrow'+(on ? ' on' : ''), best: bList.length > 1 && cheapest === g,
           canPull: g.bought > 0, pullLabel: 'ขึ้นชั้น 1 แพ็ค', pullAria: 'หยิบ '+(g.label || g.code || '')+' จากคลังขึ้นชั้น 1 แพ็ค',
-          pull: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
+          pull: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (left <= 0){ self.flash('ห้องเก็บหมดแล้ว'); return; }
             var d = self.state.pullDate || TODAY, u = {id:'u'+Date.now().toString(36), pid:ep.id, key:g.k, code:g.code||'', date:d, packs:1};
             // like ↑ on the shelf page: the pack's pieces join the stock, and undo takes them back
             var nPer = Number((g.last || g.any).per)||1, sFrom = self.state.stock[ep.id]||0, sk = Object.assign({}, self.state.stock); u.add = nPer; sk[ep.id] = sFrom + nPer;
             setShelf(g, {pulls:[u].concat(self.state.pulls||[]), stock:sk, adjusts:[{id:'a'+Date.now().toString(36)+Math.floor(Math.random()*1e4), pid:ep.id, date:d, at:nowHM(), from:sFrom, to:sFrom + nPer, note:'หยิบจากห้องเก็บ 1 แพ็ค ('+nPer+' ชิ้น)', by:DATA.myName}].concat(self.state.adjusts||[])});
             self.flash('ขึ้นชั้น '+(g.label || g.code)+' 1 แพ็ค (+'+nPer+') วันที่ '+thDate(d)+(left - 1 > 0 ? ' เหลือในคลัง '+(left-1)+' แพ็ค' : ' คลังหมดแล้ว')); },
-          sell: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } setShelf(g); self.flash('การ์ดแสดง '+(g.label || g.code || '')+' แล้ว'); },
+          sell: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; } if (on) return; setShelf(g); self.flash('การ์ดแสดง '+(g.label || g.code || '')+' แล้ว'); },
           delLabel: asking ? 'ลบจริง' : 'ลบ', delCls: 'btn quiet brdel'+(asking ? ' ask' : ''), delAria: 'ลบยี่ห้อ '+(g.label || g.desc || g.code || ''),
           del: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
             if (self.state.brDel !== g.k){ self.setState({brDel:g.k}); return; }
             var sh = Object.assign({}, self.state.shelf||{}); if (sh[ep.id] === g.k) delete sh[ep.id];
             self.setState({costs:(self.state.costs||[]).filter(function(x){ return g.ids.indexOf(x.id) < 0; }), shelf:sh, brDel:null}); self.flash('ลบยี่ห้อแล้ว'); }}; });
-      edit.pullRows = myPulls.slice(0, 8).map(function(u){ var g = bMap[u.key];
-        return {date: thDate(u.date), name: g ? (g.label || g.code || g.desc) : (u.code || u.key), packs: '+'+u.packs+' แพ็ค',
+      if (roomK) edit.room = roomN;
+      edit.morePulls = myPulls.length > 3; edit.pullTogL = s.pullAll ? 'ย่อรายการ' : 'ดูทั้งหมด '+myPulls.length; edit.pullTog = function(){ self.setState({pullAll:!self.state.pullAll}); };
+      edit.pullRows = myPulls.slice(0, s.pullAll ? 99 : 3).map(function(u){ var g = bMap[u.key], uPer = u.add || (g ? Number((g.last || g.any).per)||1 : 1);
+        return {date: thD2(u.date), name: g ? (g.label || g.code || g.desc) : (u.code || u.key), packs: '+'+uPer*(Number(u.packs)||1)+' ชิ้น',
           undo: function(){ if (self.state.role !== 'owner'){ self.flash('เฉพาะเจ้าของระบบ'); return; }
             var o = {pulls:(self.state.pulls||[]).filter(function(x){ return x.id !== u.id; })};
             if (u.add){ var f0 = self.state.stock[ep.id]||0, t0 = Math.max(0, f0 - u.add), sk = Object.assign({}, self.state.stock); sk[ep.id] = t0; o.stock = sk;
