@@ -2582,6 +2582,18 @@ input,select,textarea{font-size:16px}
 .mgbar{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;background:#1e2228;color:#fff;border-radius:14px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 10px 28px rgba(0,0,0,.25);max-width:calc(100vw - 32px);font-size:14px}
 .mgbar b{font-weight:700}
 .mgbar .btn{background:#fff;color:#1e2228;border-color:#fff}
+.vtg{display:inline-block;height:20px;line-height:20px;padding:0 8px;margin-left:8px;border-radius:6px;background:var(--a-soft);color:var(--a-ink);font:500 12px/20px 'Kanit',sans-serif;white-space:nowrap;vertical-align:baseline}.dockt .vtg{margin-left:0}
+/* ===== text in one row sits on one line, whatever its size ===== */
+.csgh,.cz-mvh,.frow{align-items:baseline !important}.csgh > :first-child,.frow svg,.csgh svg{align-self:center}
+.mnrow .mval b{height:28px;white-space:nowrap}.sg2 .mt,.rcard > .rhead,.dockbody > .rhead,.shhead,.hdshops,.hd-shops .shoplbl{align-items:baseline !important}.shoplbl svg,.sg2 .mt svg{align-self:center}
+.dleg > *,.dleg,.dbest,.rlt,.dvn,.mt,.uhint,.cnm,.rhead,.ktile{align-items:baseline}.ktile > :first-child,.dbest > svg,.dbest > .icm,.dleg i,.cnm svg{align-self:center}
+@media (min-width:761px){
+.tstats,.bdchip{height:48px;box-sizing:border-box;border:1px solid var(--a-line);border-radius:12px;box-shadow:0 1px 2px rgba(32,40,55,.06),0 2px 8px rgba(32,40,55,.05)}
+.bdchip{padding:0 16px;font:500 14px 'Kanit',sans-serif}
+.tst{align-items:baseline;height:46px;font:400 14px 'Kanit',sans-serif}.tst > span:not(.tic):not(.tlab),.tst > b{line-height:46px !important}
+.tst b,.tst.ttot b{font:600 16px 'Kanit',sans-serif}.tst .bunit{font:400 14px 'Kanit',sans-serif;margin-left:8px;color:var(--muted)}
+.tst .tic,.tst .tlab{align-self:center}
+}
 /* ===== size limits on big windows: elements stop growing, spare width puts sections side by side ===== */
 @media (min-width:1700px){
 .top .search{flex:0 1 560px;max-width:560px}.top .toprt{margin-left:auto}
@@ -2638,6 +2650,7 @@ input,select,textarea{font-size:16px}
 .dockt{flex:0 0 auto;pointer-events:none}.dockt .chev,.dock .dsum,.dock .morehint{display:none}.dock .dtot{margin-left:auto}.dock .dtot .tamt{font-size:28px}
 .dockact{flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:100%}.dockact > *{width:100% !important;max-width:none !important;box-sizing:border-box}.dock .btn{max-width:none}
 .dock .bdform{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dock .bdform label:last-child{grid-column:1/-1}
+.dock .trpop{left:16px;right:16px;width:auto;bottom:204px;max-height:calc(100% - 220px);overflow:auto}
 /* popups: as tall as what is in them, buttons compact */
 .mpanel .btn{max-width:200px}.mpanel .sbox,.mpanel input[type=search]{max-width:560px}
 .mpanel.mfix,.mpanel.wide.mfix,.mpanel.exwide.mfix,.mpanel.msmall.mfix{height:auto;max-height:calc(100vh - 40px)}

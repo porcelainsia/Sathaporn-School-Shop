@@ -335,7 +335,7 @@ export class Component extends DCLogic {
     PRODUCTS.forEach(function(p){ stock[p.id] = p.stock; prices[p.id] = p.price; });
     this.state = {
       page:DATA.role === 'owner' ? 'dash' : 'sellU', role:DATA.role, me:DATA.me, auth:DATA.auth, q:'', searchOpen:false, period:'week',
-      cartU:{}, cartS:{}, uFilter:'all', gFilter:'all', codeInput:'', tempName:'', transferInput:'', payMode:'cash', transferTime:'', dockOpen:false, sideMini:false, lFilter:'all', drawerOpen:false, filterOpen:false, pFilter:'all', editId:null, editPrice:'', editQty:'', editMemo:'', editDate:TODAY, imp2Open:false, imp2Step:0, memoLoaded:false, poLoaded:false, rDate:TODAY, impLines:null, impDone:'',
+      cartU:{}, cartS:{}, cartV:{}, uFilter:'all', gFilter:'all', codeInput:'', tempName:'', transferInput:'', payMode:'cash', transferTime:'', dockOpen:false, sideMini:false, lFilter:'all', drawerOpen:false, filterOpen:false, pFilter:'all', editId:null, editPrice:'', editQty:'', editMemo:'', editDate:TODAY, imp2Open:false, imp2Step:0, memoLoaded:false, poLoaded:false, rDate:TODAY, impLines:null, impDone:'',
       sales: SEED_SALES.slice(), stock: stock, prices: prices,
       histFilter:'all', stockShop:'u', stockFilter:'all', restockOpen:null, restockQty:'', restockMemo:'',
       receipts: SEED_RECEIPTS.slice(), demand: SEED_DEMAND.slice(), cartWant:{}, cartPick:null, cartPickPos:null, wantPop:null, wantFor:null, wantCode:'', wantName:'', waitOpen:false, waitTab:'list', expOpen:false, expFmt:'pdf', expShop:null, expPrice:true, expCost:true, expZero:true, expDmd:true, expVer:'school', stuPop:null, waitShop:'all', waitQ:'',  memoOpen:false, memoNo:'', memoDate:TODAY, memoQty:{}, memoOff:{}, memoLast:null, askHist:null, wxOpen:false, wxScope:'all', wxSort:'item', wxFmt:'text', stuWait:false, resvAsk:null, resvOk:{}, batches: Object.assign({}, SEED_BATCHES), rcvId:null, rcvDoc:'memo', rcvPid:null, rcvVoidAsk:false, replaceId:null, impMemoDoc:null, impPoDoc:null, dupAlert:null, studentQ:'', classFilter:'all', studentId:null,
@@ -1060,7 +1060,12 @@ export class Component extends DCLogic {
     var cartKey = shop==='u' ? 'cartU' : 'cartS';
     var cart = s[cartKey];
     var cartIds = Object.keys(cart).filter(function(id){ return cart[id] > 0; });
-    var total = cartIds.reduce(function(a,id){ return a+cart[id]*s.prices[id]; },0);
+    // vault items (state.subs) can be sold here too: they sit in their own cart and are saved to the vault, never to the shop's sales
+    var vCart = shop === 's' ? (s.cartV||{}) : {}, vRows = (s.subs||[]).filter(function(x){ return vCart[x.id] > 0; });
+    var vTotal = vRows.reduce(function(a, x){ return a + vCart[x.id]*x.price; }, 0), vQty = vRows.reduce(function(a, x){ return a + vCart[x.id]; }, 0);
+    var setV = function(id, d){ var x = (self.state.subs||[]).filter(function(y){ return y.id === id; })[0], c = Object.assign({}, self.state.cartV||{}), n = (c[id]||0) + d;
+      if (!x || n > (x.left||0)){ self.flash('สต็อกไม่พอ'); return; } if (n <= 0) delete c[id]; else c[id] = n; self.setState({cartV:c}); };
+    var total = cartIds.reduce(function(a,id){ return a+cart[id]*s.prices[id]; },0) + vTotal;
     // right click (or long-press menu) on an item card takes one back out of the cart
     var rmOne = function(pid){ return function(e){ if (window.matchMedia && !window.matchMedia('(hover: hover)').matches) return; if (e && e.preventDefault) e.preventDefault(); if ((self.state[cartKey]||{})[pid] > 0){ setCart(pid, -1); } }; };
     var setCart = function(id, delta){
@@ -1169,7 +1174,8 @@ export class Component extends DCLogic {
       if (shop !== 's') return {groups:[], sel:{tiles:[], gOpts:[], lOpts:[]}, paneCls:'uwrap'};
       var GI = {'สมุด':'notebook','เครื่องเขียน':'pencil','บัตร':'cardsleeve','วอกเกิ้ล':'wogscout','ผ้าพันคอ':'scarf','หมวก':'cap','เข็ม':'guidepin','เชือก':'rope'};
       var byG = {}; PRODUCTS.forEach(function(p){ if (p.shop === 's' && p.grp && !offS[p.id]) (byG[p.grp] = byG[p.grp] || []).push(p); });
-      var selName = s.sSel && byG[s.sSel] ? s.sSel : 'เครื่องเขียน';
+      var hasV = (s.subs||[]).length > 0, isV = hasV && s.sSel === '__vault';
+      var selName = isV ? '__vault' : (s.sSel && byG[s.sSel] ? s.sSel : 'เครื่องเขียน');
       var closed = s.sClosed || {};
       var mkItem = function(n){ var ps = byG[n] || [], q = ps.reduce(function(a,p){ return a+(cart[p.id]||0); },0), on = n===selName;
         return Object.assign({name:n, giCls:'gico gi-'+(ps[0] ? ps[0].cat : 'write'), qty:q, hasQty:q>0, cls:'uitem'+(on?' on':''), cur: on?'true':'false', pick:function(){ self.setState({sSel:n, sSheet:true}); }}, sFlags(GI[n])); };
@@ -1178,6 +1184,17 @@ export class Component extends DCLogic {
         return {title:g[1], count:String(g[2].length), open:!isClosed, exp: isClosed?'false':'true', wrapCls:'ugrp'+(isClosed?' closed':''), items:g[2].map(mkItem),
           toggle:function(){ var c = Object.assign({}, self.state.sClosed||{}); c[g[0]] = !isClosed; self.setState({sClosed:c}); }};
       });
+      if (hasV) groups.push({title:'Vault', count:'1', open:!closed.vault, exp: closed.vault ? 'false' : 'true', wrapCls:'ugrp'+(closed.vault ? ' closed' : ''),
+        items:[{name:'เงินอุดหนุน', giCls:'gico gi-write', icoM:icoStyle('vault'), qty:vQty, hasQty:vQty > 0, cls:'uitem'+(isV ? ' on' : ''), cur: isV ? 'true' : 'false', pick:function(){ self.setState({sSel:'__vault', sSheet:true}); }}],
+        toggle:function(){ var c = Object.assign({}, self.state.sClosed||{}); c.vault = !c.vault; self.setState({sClosed:c}); }});
+      if (isV){
+        var vIco = function(n){ return /กบเหลา/.test(n) ? 'sharpener' : /ยางลบ/.test(n) ? 'eraser' : /แฟ้ม/.test(n) ? 'file' : /กล่อง/.test(n) ? 'box' : 'pencil'; };
+        var vTiles = s.subs.map(function(x){ var out = !(x.left > 0), q = vCart[x.id]||0;
+          return {name:x.name, sub:x.brand, hasSub:!!x.brand, price:baht2(x.price), stockLabel: out ? 'หมด' : 'เหลือ '+x.left, stockCls:'tstock'+(out ? ' out' : (x.left <= 9 ? ' low' : '')), disabledStr: out ? 'true' : 'false', wrapCls:'sti'+(out ? ' out' : '')+(q ? ' inq' : ''), giCls:'gico gi-write', icoM:icoStyle(vIco(x.name)),
+            noQty: q === 0, hasQty: q > 0, qty:q, inc:function(){ setV(x.id, 1); }, dec:function(){ setV(x.id, -1); }, aria: x.name+' '+baht2(x.price)+' '+(out ? 'หมด' : 'เหลือ '+x.left), add:function(){ if (out){ self.flash(x.name+' หมดแล้ว'); return; } setV(x.id, 1); },
+            rm:function(e){ if (window.matchMedia && !window.matchMedia('(hover: hover)').matches) return; if (e && e.preventDefault) e.preventDefault(); if ((self.state.cartV||{})[x.id] > 0) setV(x.id, -1); }}; });
+        return {groups:groups, sel:{name:'Vault', giCls:'gico gi-write', icoM:icoStyle('vault'), tiles:vTiles, sections:[{hasHead:false, tiles:vTiles}], none:false, hasFil:false, gOpts:[], lOpts:[]}, paneCls:'uwrap'+(s.sSheet ? ' open' : ''), close:function(){ self.setState({sSheet:false}); }, canSort:false, sortOpen:function(){}};
+      }
       var prods = byG[selName] || [], fg = s.sFG || '', fl = s.sFL || '';
       var uniq = function(k){ var o = {}; prods.forEach(function(p){ if (p[k]) o[p[k]] = 1; }); return Object.keys(o).length; }, hasG = uniq('sg') > 1, hasL = uniq('lv') > 1;
       var vis = prods.slice();
@@ -1274,11 +1291,11 @@ export class Component extends DCLogic {
           if (mv === q && self.state.cartWant && self.state.cartWant[id]){ var cw = Object.assign({}, self.state.cartWant); if (cw[id] !== pid) cw[pid] = cw[id]; delete cw[id]; upd.cartWant = cw; }
           self.setState(upd); };
         return {name:itemLabel(id), pname:P0.name, size: sized ? '#'+P0.size : '', sized:sized, plain:!sized, unit:baht(s.prices[id])+' / ชิ้น',
-          zbCls:'zb btn'+(s.cartPick===id ? ' on' : ''), pickOpen: s.cartPick===id, pickStyle: s.cartPickPos ? 'left: '+s.cartPickPos.l+'px; top: '+s.cartPickPos.t+'px; width: '+s.cartPickPos.w+'px' : '',
+          zbCls:'zb btn'+(s.cartPick===id ? ' on' : ''), pickOpen: s.cartPick===id, pickStyle: s.cartPickPos ? 'left: '+s.cartPickPos.l+'px; top: '+s.cartPickPos.t+'px; width: '+s.cartPickPos.w+'px'+(s.cartPickPos.dn ? '; transform: none' : '') : '',
           openPick:function(e){ if (self.state.cartPick===id){ self.setState({cartPick:null}); return; }
-            var r = e && e.currentTarget ? e.currentTarget.getBoundingClientRect() : {left:16, top:400}, vw = window.innerWidth, w = vw <= 760 ? vw - 32 : Math.min(400, sib.length*64 + 22);
-            var l = Math.max(16, Math.min(r.left - 14, vw - 16 - w));
-            self.setState({cartPick:id, cartPickPos:{l:Math.round(l), t:Math.round(r.top - 8), w:Math.round(w)}}); }, closePick:function(){ self.setState({cartPick:null}); },
+            var r = e && e.currentTarget ? e.currentTarget.getBoundingClientRect() : {left:16, top:400}, vw = document.documentElement.clientWidth || window.innerWidth, w = vw <= 760 ? vw - 32 : Math.min(400, sib.length*64 + 22), dn = r.top < 340;
+            var l = Math.max(16, Math.min(r.left - 14, vw - (vw > 760 ? 24 : 16) - w));
+            self.setState({cartPick:id, cartPickPos:{l:Math.round(l), t:Math.round(dn ? r.bottom + 8 : r.top - 8), w:Math.round(w), dn:dn}}); }, closePick:function(){ self.setState({cartPick:null}); },
           opts: sib.map(function(pid){ var so = s.stock[pid]||0, inCart = (pid===id ? 0 : (cart[pid]||0)), avail = so - inCart > 0 && s.prices[pid] > 0;
             var sold = !(so > 0 && s.prices[pid] > 0), isW = wnt === pid;
             return {size:'#'+PMAP[pid].size, stk: sold ? (isW ? 'ต้องการ' : 'หมด') : 'เหลือ '+so, stCls: avail && isLow(pid) ? 'low' : (isW ? 'want' : ''), tag: pid===id ? 'ในรายการ' : (inCart ? 'มีแล้ว '+inCart : ''), tgCls:'tg'+(pid===id ? ' rec' : ''),
@@ -1286,13 +1303,15 @@ export class Component extends DCLogic {
               pick:function(){ if (sold){ var cw = Object.assign({}, self.state.cartWant); if (cw[id] === pid) delete cw[id]; else cw[id] = pid; self.setState({cartWant:cw, cartPick:null}); return; } swap(pid); }}; }), qty:cart[id], sub:baht(cart[id]*s.prices[id]), inc:function(){ setCart(id,1); }, dec:function(){ setCart(id,-1); },
           hasWant: !!wnt, wantLabel: wnt ? 'ต้องการ #'+PMAP[wnt].size : '',
           wantOpen:function(){ self.setState({wantFor:id, wantPop:null}); }};
-      }),
-      hasCart: cartIds.length > 0, cartEmpty: cartIds.length === 0,
+      }).concat(vRows.map(function(x){ return {name:x.name, pname:x.name, size:'', sized:false, plain:true, isV:true, unit:baht2(x.price)+' / '+x.unit, pickOpen:false, opts:[], qty:vCart[x.id], sub:baht2(vCart[x.id]*x.price), inc:function(){ setV(x.id, 1); }, dec:function(){ setV(x.id, -1); }, hasWant:false, wantLabel:''}; })),
+      hasV: vRows.length > 0, vTag: 'Vault '+baht2(vTotal),
+      hasCart: cartIds.length + vRows.length > 0, cartEmpty: cartIds.length + vRows.length === 0,
       total: baht(total),
-      clear: function(){ var u = {}; u[cartKey] = {}; self.setState(u); },
+      clear: function(){ var u = {}; u[cartKey] = {}; if (shop === 's') u.cartV = {}; self.setState(u); },
       save: function(){
         var st = self.state, c = st[cartKey], ids = Object.keys(c).filter(function(id){ return c[id] > 0; });
-        if (!ids.length){ self.flash('ยังไม่มีสินค้าในรายการ'); return; }
+        var vIds = shop === 's' ? Object.keys(st.cartV||{}).filter(function(id){ return st.cartV[id] > 0; }) : [];
+        if (!ids.length && !vIds.length){ self.flash('ยังไม่มีสินค้าในรายการ'); return; }
         var cd = shop==='u' ? (st.codeInput||'').trim() : '';
         if (shop==='u' && !cd){ self.flash('กรอกรหัสนักเรียนที่ช่องด้านบนก่อนบันทึก'); return; }
         var items = ids.map(function(id){ return {pid:id, qty:c[id], price:st.prices[id]}; });
@@ -1305,6 +1324,18 @@ export class Component extends DCLogic {
         if (isTr && !st.transferTime && !bdD){ self.setState({dockOpen:true}); self.flash('กรอกเวลาที่โอนตามสลิปก่อนบันทึก'); return; }
         var tr = isTr ? tot : 0;
         var now = new Date(), time = String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+        // the vault part: saved on the vault items themselves
+        var vTot = 0, vRec = {}, vShort = null, vStamp = Date.now().toString(36);
+        vIds.forEach(function(id, i){ var x = (st.subs||[]).filter(function(y){ return y.id === id; })[0], n = st.cartV[id]; if (!x || (x.left||0) < n){ vShort = x ? x.name+' เหลือ '+(x.left||0) : 'ไม่พบสินค้าใน Vault'; return; }
+          vTot += n*x.price; vRec[id] = {id:'v'+vStamp+i, date: bdD || TODAY, at: bdD ? (st.bdTime||'') : time, n:n, price:x.price, cost:x.cost, pay:'cash', by: bdD ? st.bdSeller.trim() : DATA.myName}; });
+        if (vShort){ self.flash(vShort); return; }
+        var vSell = function(list){ return list.map(function(x){ var r = vRec[x.id]; return r ? Object.assign({}, x, {left:(x.left||0) - r.n, sales:[r].concat(x.sales||[])}) : x; }); };
+        var vBack = function(list){ return list.map(function(x){ var r = vRec[x.id]; return r && (x.sales||[]).some(function(y){ return y.id === r.id; }) ? Object.assign({}, x, {left:(x.left||0) + r.n, sales:x.sales.filter(function(y){ return y.id !== r.id; })}) : x; }); };
+        if (!ids.length){
+          self.setState({subs:vSell(st.subs), cartV:{}, bdRcpt:'', bdTime:'', bdDupOk:false, dockOpen:false});
+          self.okFlash('บันทึกการขาย Vault แล้ว', baht2(vTot), 'ดูรายการ', function(){ self.setState({toastOk:null, stockShop:'s', shelfTab:Object.assign({}, self.state.shelfTab||{}, {s:'vault'})}); self.go('stock'); }, 'เงินสด: เก็บแยกจากลิ้นชัก', '', function(){ self.setState({subs:vBack(self.state.subs), cartV:st.cartV}); self.okFlash('เลิกทำแล้ว', '', '', null, 'ของกลับมาอยู่ในตะกร้าให้แก้ต่อ', 'info'); });
+          return;
+        }
         var sale = {id:'n'+Date.now(), date:TODAY, time:time, shop:shop, code:cd, items:items, transfer:tr, transferTime: isTr ? st.transferTime : '', slip: isTr && st.trSlip ? st.trSlip.name : '', seller: DATA.myName, tempName: st.names[cd] ? '' : (st.nameInput||'')};
         if (bdD){ sale.date = bdD; sale.time = st.bdTime || ''; sale.seller = st.bdSeller.trim(); if (rc0) sale.rcpt = rc0; sale.backdated = {by:DATA.myName, at:thDate(TODAY)+' '+nowHM()}; }
         var stock = Object.assign({}, st.stock); items.forEach(function(i){ stock[i.pid] -= i.qty; });
@@ -1313,25 +1344,26 @@ export class Component extends DCLogic {
         items.forEach(function(i){ if (shop==='u' && st.cartWant && st.cartWant[i.pid]) i.wanted = st.cartWant[i.pid]; });
         var dm2 = st.demand; newDemand.forEach(function(e){ dm2 = addDemand(dm2, e); });
         if (cd) dm2 = dm2.map(function(d){ return (d.code === cd && !d.fulfilled && items.some(function(i){ return i.pid === d.pid; })) ? Object.assign({}, d, {fulfilled:TODAY}) : d; });
-        var upd = {sales:[sale].concat(st.sales), stock:stock, bdRcpt:'', bdTime:'', bdDupOk:false, codeInput:'', classInput:'', nameInput:'', tempName:'', payMode:'cash', transferTime:'', trSlip:null, dockOpen:false, demand: dm2, resvOk:{}}; upd[cartKey] = {}; if (shop==='u') upd.cartWant = {};
+        var upd = {sales:[sale].concat(st.sales), stock:stock, bdRcpt:'', bdTime:'', bdDupOk:false, codeInput:'', classInput:'', nameInput:'', tempName:'', payMode:'cash', transferTime:'', trSlip:null, dockOpen:false, demand: dm2, resvOk:{}}; upd[cartKey] = {}; if (shop==='u') upd.cartWant = {}; if (vIds.length){ upd.subs = vSell(st.subs); upd.cartV = {}; }
         self.setState(upd); var upd2 = {};
         if (st.offline) upd2.pending = (st.pending||0) + 1;
         if (upd2.pending) self.setState(upd2);
         var nPcs = items.reduce(function(a,i){ return a+i.qty; },0), prevForm = {codeInput:st.codeInput, classInput:st.classInput, nameInput:st.nameInput, tempName:st.tempName, payMode:st.payMode, transferTime:st.transferTime, trSlip:st.trSlip, cartWant:st.cartWant, demand:st.demand};
         var undoSale = function(){ var s2 = self.state; if (!s2.sales.some(function(x){ return x.id === sale.id; })) return; var sk2 = Object.assign({}, s2.stock); items.forEach(function(i){ sk2[i.pid] += i.qty; });
-          var u2 = Object.assign({}, prevForm, {sales: s2.sales.filter(function(x){ return x.id !== sale.id; }), stock: sk2}); u2[cartKey] = c; if (shop !== 'u'){ delete u2.cartWant; } if (st.offline && s2.pending) u2.pending = s2.pending - 1; self.setState(u2);
+          var u2 = Object.assign({}, prevForm, {sales: s2.sales.filter(function(x){ return x.id !== sale.id; }), stock: sk2}); u2[cartKey] = c; if (shop !== 'u'){ delete u2.cartWant; } if (vIds.length){ u2.subs = vBack(s2.subs); u2.cartV = st.cartV; } if (st.offline && s2.pending) u2.pending = s2.pending - 1; self.setState(u2);
           self.okFlash('เลิกทำแล้ว', '', '', null, 'คืนสต็อก '+nPcs+' ชิ้น ของกลับมาอยู่ในตะกร้าให้แก้ต่อ', 'info'); };
-        self.okFlash(st.offline ? 'บันทึกในเครื่องแล้ว' : (bdD ? 'บันทึกย้อนหลัง '+thD2(bdD)+' แล้ว' : 'บันทึกการขายแล้ว'), baht(tot), 'ดูรายการ', function(){ self.setState({toastOk:null}); self.go('history'); self.setState({saleId:sale.id}); }, (isTr ? 'โอน '+sale.transferTime : 'เงินสด')+(cd ? '\u2003'+(st.names[cd] || st.nameInput || 'รหัส '+cd) : '')+(flagged ? '\u2003ติดธง: รหัสยังไม่มีในรายชื่อ' : ''), '', undoSale);
+        self.okFlash(st.offline ? 'บันทึกในเครื่องแล้ว' : (bdD ? 'บันทึกย้อนหลัง '+thD2(bdD)+' แล้ว' : 'บันทึกการขายแล้ว'), baht(tot + vTot), 'ดูรายการ', function(){ self.setState({toastOk:null}); self.go('history'); self.setState({saleId:sale.id}); }, (isTr ? 'โอน '+sale.transferTime : (vTot ? 'ลิ้นชัก '+baht(tot)+', เก็บแยก Vault '+baht2(vTot) : 'เงินสด'))+(cd ? '\u2003'+(st.names[cd] || st.nameInput || 'รหัส '+cd) : '')+(flagged ? '\u2003ติดธง: รหัสยังไม่มีในรายชื่อ' : ''), '', undoSale);
       }
     };
 
     sell.ucolsEmpty = sell.isU && sell.ucols.length === 0;
-    var cartQty = cartIds.reduce(function(a,id){ return a+cart[id]; },0);
+    var cartQty = cartIds.reduce(function(a,id){ return a+cart[id]; },0) + vQty;
     sell.count = cartQty;
     sell.countCls = 'dcount'+(cartQty?'':' zero');
     var fitRows = window.innerWidth > 760 ? Math.max(2, Math.round(((s.dockDrag ? s.dockDrag.h : s.dockH) || 96) / 48)) : 2;
-    sell.moreHint = cartIds.length > fitRows ? 'เลื่อนดูอีก '+(cartIds.length-fitRows)+' รายการ' : '';
-    sell.summary = cartIds.length ? cartIds.map(function(id){ return itemLabel(id)+' ×'+cart[id]; }).join(', ') : 'ยังไม่มีสินค้า แตะสินค้าเพื่อเพิ่ม';
+    var nRow = cartIds.length + vRows.length;
+    sell.moreHint = nRow > fitRows ? 'เลื่อนดูอีก '+(nRow-fitRows)+' รายการ' : '';
+    sell.summary = nRow ? cartIds.map(function(id){ return itemLabel(id)+' ×'+cart[id]; }).concat(vRows.map(function(x){ return x.name+' ×'+vCart[x.id]; })).join(', ') : 'ยังไม่มีสินค้า แตะสินค้าเพื่อเพิ่ม';
     var needsDetail = shop==='u' && !s.dockOpen && window.innerWidth < 1700;
     sell.primaryLabel = needsDetail ? 'ชำระเงิน' : 'บันทึกการขาย';
     sell.primary = needsDetail ? function(){
@@ -2533,7 +2565,7 @@ export class Component extends DCLogic {
       launch: [['u','sellU','ขายเครื่องแบบ'],['s','sellS','ขายเครื่องเขียน']].map(function(L){
         var td = s.sales.filter(function(x){ return x.date===TODAY && x.shop===L[0]; });
         var low = PRODUCTS.filter(function(p){ return p.shop===L[0] && s.prices[p.id] > 0 && isLow(p.id); }).length;
-        var cartN = Object.keys(s[L[0]==='u'?'cartU':'cartS']||{}).length;
+        var cartN = Object.keys(s[L[0]==='u'?'cartU':'cartS']||{}).length + (L[0] === 's' ? Object.keys(s.cartV||{}).length : 0);
         var note = cartN ? 'มีสินค้าค้างในตะกร้า '+cartN+' รายการ' : (low ? 'ใกล้หมด '+low+' รายการ' : 'สต็อกปกติ');
         return {cls:'lcard cnr '+L[0], isU:L[0]==='u', isS:L[0]==='s', title:L[2], today:baht(sum(td)), count:td.length, note:note, go:function(){ self.go(L[1]); }};
       }),
@@ -2551,7 +2583,7 @@ export class Component extends DCLogic {
         return {show:!!s.stuCompact, cls:'stuchip '+st, cls1:c1, name:nm, code:cd, note:note, title:'แตะเพื่อเลือกหรือแก้ไขนักเรียน', go:goUp};
       })(),
       shopTabs: [['sellU','เครื่องแบบ','cartU'],['sellS','เครื่องเขียน','cartS']].map(function(t){
-        var on = s.page===t[0], c = s[t[2]]||{}, n = Object.keys(c).reduce(function(a,k){ return a+(c[k]||0); },0);
+        var on = s.page===t[0], c = s[t[2]]||{}, n = Object.keys(c).reduce(function(a,k){ return a+(c[k]||0); },0); if (t[0] === 'sellS') Object.keys(s.cartV||{}).forEach(function(k){ n += s.cartV[k]||0; });
         return {label:t[1], cls:'stab '+(t[0]==='sellU'?'u':'s')+(on?' on':''), sel: on?'true':'false', isU: t[0]==='sellU', isS: t[0]==='sellS', cart:n, hasCart: n>0 && !on, go:function(){ self.go(t[0]); }};
       }),
       activePills: activePills, activeCount: activePills.length, hasActive: activePills.length > 0, noActive: activePills.length === 0, visibleCount: visibleCount,
