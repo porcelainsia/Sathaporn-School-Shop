@@ -263,7 +263,7 @@ export class Component extends DCLogic {
     if (next > st.stock[pid]){ this.flash('สต็อกไม่พอ'); return; }
     c[pid] = next;
     var kg = p.groups.indexOf('kg') >= 0;
-    this.setState({page:'sellU', cartU:c, dockOpen:true, q:'', searchOpen:false, drawerOpen:false, filterOpen:false, uSel:p.name});
+    this.setState({page:'sellU', cartU:c, q:'', searchOpen:false, drawerOpen:false, filterOpen:false, uSel:p.name});
     window.scrollTo(0, 0);
     this.flash('เพิ่ม '+itemLabel(pid)+' ลงตะกร้าแล้ว');
   }
@@ -1219,7 +1219,9 @@ export class Component extends DCLogic {
         clearFil: function(){ self.setState({sFG:'', sFL:''}); }}, sFlags(GI[selName]));
       return {groups:groups, sel:sel, paneCls:'uwrap'+(s.sSheet?' open':''), close:function(){ self.setState({sSheet:false}); }, canSort: s.role === 'owner' && prods.length > 1, sortOpen:function(){ self.setState({soGrp:selName}); }};
     })();
+    var stuBig = window.innerWidth >= 1700;
     var sell = {
+      stuTop: shop==='u' && !stuBig, stuSide: shop==='u' && stuBig,
       isU: shop==='u',
       title: shop==='u' ? 'ขายเครื่องแบบ' : 'ขายเครื่องเขียน',
       note: shop==='u' ? 'กรอกรหัสนักเรียนทุกครั้ง' : 'ขายเงินสด ไม่บันทึกข้อมูลนักเรียน',
@@ -2457,7 +2459,7 @@ export class Component extends DCLogic {
         var last = {}, ord = [];
         s.sales.filter(function(x){ return x.code === code && !x.voided && x.shop === 'u'; }).sort(function(a,b){ return (b.date+b.time).localeCompare(a.date+a.time); })
           .forEach(function(x){ x.items.forEach(function(i){ var p = PMAP[i.pid]; if (!p || last[p.name]) return; last[p.name] = {pid:i.pid, date:x.date}; ord.push(p.name); }); });
-        if (!ord.length) return empty('ยังไม่เคยซื้อ เลือกจากชั้นวางด้านล่างได้เลย');
+        if (!ord.length) return empty('ยังไม่เคยซื้อ เลือกจากรายการสินค้าได้เลย');
         var fmtSz = function(pid){ return PMAP[pid].size || PMAP[pid].name; };
         var tiles = ord.slice(0, 3).map(function(nm){
           var L = last[nm], sizes = PRODUCTS.filter(function(q){ return q.shop === 'u' && q.name === nm; }).map(function(q){ return q.id; });
@@ -2569,6 +2571,7 @@ export class Component extends DCLogic {
         var note = cartN ? 'มีสินค้าค้างในตะกร้า '+cartN+' รายการ' : (low ? 'ใกล้หมด '+low+' รายการ' : 'สต็อกปกติ');
         return {cls:'lcard cnr '+L[0], isU:L[0]==='u', isS:L[0]==='s', title:L[2], today:baht(sum(td)), count:td.length, note:note, go:function(){ self.go(L[1]); }};
       }),
+      stn: lookup.found ? {t:'พบในรายชื่อ', cls:'stn ok'} : lookup.inactive ? {t:'ไม่อยู่ในรายชื่อ', cls:'stn off'} : lookup.notFound ? {t:'ไม่มีในรายชื่อ', cls:'stn warn'} : lookup.noMatch ? {t:'ไม่ตรงกับรายชื่อ', cls:'stn off'} : {t:'ยังไม่เลือก', cls:'stn off'},
       stuChip: (function(){
         var hasCart = Object.keys(s.cartU||{}).some(function(k){ return s.cartU[k] > 0; });
         var goUp = function(){ var el = document.getElementById('pclass'); if (el){ el.scrollIntoView({behavior:'smooth', block:'center'}); setTimeout(function(){ try{ el.focus({preventScroll:true}); }catch(e){} }, 350); } };
@@ -2580,7 +2583,7 @@ export class Component extends DCLogic {
         else if (code){ st = 'warn'; note = lookup.inactive ? 'ไม่อยู่ในรายชื่อ' : 'ยังไม่มีในรายชื่อ'; }
         else if (hasCart){ st = 'need'; note = 'ยังไม่ได้เลือกนักเรียน'; }
         else { st = 'idle'; note = 'แตะเพื่อเลือกนักเรียน'; }
-        return {show:!!s.stuCompact, cls:'stuchip '+st, cls1:c1, name:nm, code:cd, note:note, title:'แตะเพื่อเลือกหรือแก้ไขนักเรียน', go:goUp};
+        return {show:!!s.stuCompact && window.innerWidth < 1700, cls:'stuchip '+st, cls1:c1, name:nm, code:cd, note:note, title:'แตะเพื่อเลือกหรือแก้ไขนักเรียน', go:goUp};
       })(),
       shopTabs: [['sellU','เครื่องแบบ','cartU'],['sellS','เครื่องเขียน','cartS']].map(function(t){
         var on = s.page===t[0], c = s[t[2]]||{}, n = Object.keys(c).reduce(function(a,k){ return a+(c[k]||0); },0); if (t[0] === 'sellS') Object.keys(s.cartV||{}).forEach(function(k){ n += s.cartV[k]||0; });
