@@ -348,7 +348,7 @@ export class Component extends DCLogic {
     };
   }
   componentDidMount(){
-    var selfL = this; window.addEventListener('resize', function(){ selfL.lockCheck(); });
+    var selfL = this; window.addEventListener('resize', function(){ selfL.lockCheck(); var bw = (window.innerWidth >= 1800 ? 2 : window.innerWidth >= 1700 ? 1 : 0); if (bw !== (selfL.state.bigW||0)) selfL.setState({bigW:bw}); });
     window.addEventListener('shopfolder', function(){ selfL.setState({fldTick:Date.now()}); });
     document.addEventListener('focusin', function(e){ var t = e.target; if (t && t.tagName === 'INPUT' && t.type === 'number'){ setTimeout(function(){ try { t.select(); } catch(x){} }, 0); } });
     try { var dh0 = Number(localStorage.getItem('dockH')); if (dh0 >= 96) this.setState({dockH:dh0}); } catch(e){}
@@ -1332,7 +1332,7 @@ export class Component extends DCLogic {
     var fitRows = window.innerWidth > 760 ? Math.max(2, Math.round(((s.dockDrag ? s.dockDrag.h : s.dockH) || 96) / 48)) : 2;
     sell.moreHint = cartIds.length > fitRows ? 'เลื่อนดูอีก '+(cartIds.length-fitRows)+' รายการ' : '';
     sell.summary = cartIds.length ? cartIds.map(function(id){ return itemLabel(id)+' ×'+cart[id]; }).join(', ') : 'ยังไม่มีสินค้า แตะสินค้าเพื่อเพิ่ม';
-    var needsDetail = shop==='u' && !s.dockOpen;
+    var needsDetail = shop==='u' && !s.dockOpen && window.innerWidth < 1700;
     sell.primaryLabel = needsDetail ? 'ชำระเงิน' : 'บันทึกการขาย';
     sell.primary = needsDetail ? function(){
       if (!cartIds.length){ self.flash('ยังไม่มีสินค้าในรายการ'); return; }
@@ -1416,6 +1416,7 @@ export class Component extends DCLogic {
               self.makeFiles([{fmt:'xlsx', name:'รายงานประจำวัน '+thD2(D.key).replace(/\//g,'-'), sheets:[{name:'เครื่องแบบ', rows:u.length ? u : [{'หมายเหตุ':'ไม่มีการขาย'}], widths:BILLW}, {name:'เครื่องเขียน', rows:sv.length ? sv : [{'หมายเหตุ':'ไม่มีการขาย'}], widths:BILLW}, {name:'แยกสินค้า', rows:bk.rows, widths:ROWW}]}]); }};
         })};
     });
+    hMonths.forEach(function(m){ m.cols = window.innerWidth >= 1700 ? [{days:m.days.filter(function(d, i){ return i%2 === 0; })}, {days:m.days.filter(function(d, i){ return i%2 === 1; })}] : [{days:m.days}]; });
     var hPills = [];
     var chipSet = function(list, cur, key){ return list.map(function(c){ return {label:c[1], cls:'chip'+(c[0]==='all' ? ' all' : '')+(cur===c[0] ? ' on' : ''), pick:function(){ var o = {}; o[key] = c[0]; self.setState(o); }}; }); };
     var mkMulti = function(id, list, sel, key, allLabel, unit){ var on = function(v){ return sel.indexOf(v) >= 0; };
@@ -2592,7 +2593,7 @@ export class Component extends DCLogic {
         var phone = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
         if (phone) self.setState({drawerOpen:false}); else self.setState({sideMini: !self.state.sideMini});
       },
-      dockOpen: s.dockOpen, dockExpanded: s.dockOpen ? 'true' : 'false',
+      dockShown: s.dockOpen || window.innerWidth >= 1700, dockExpanded: s.dockOpen || window.innerWidth >= 1700 ? 'true' : 'false',
       dockLabel: s.dockOpen ? 'ซ่อนรายละเอียด' : 'ดูรายละเอียด',
       toggleDock: function(){ self.setState({dockOpen: !self.state.dockOpen}); },
       onTTime: function(e){ self.setState({transferTime:e.target.value}); },
