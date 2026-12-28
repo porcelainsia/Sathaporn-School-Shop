@@ -483,13 +483,23 @@ export class Component extends DCLogic {
     };
 
     var unmatchedSales = s.sales.filter(function(x){ return self.isUnmatched(x); });
-    // low stock = will run out within 14 days at the average pace of the last 4 weeks
     var pace = {}, paceFrom = addDays(TODAY, -27);
     s.sales.forEach(function(x){ if (x.date < paceFrom || x.date > TODAY) return; x.items.forEach(function(i){ pace[i.pid] = (pace[i.pid]||0) + i.qty; }); });
     var daysLeft = function(pid){ var st = s.stock[pid]||0, wk = (pace[pid]||0)/4; return wk > 0 ? Math.max(1, Math.round(st/(wk/7))) : Infinity; };
     // paused items (พักขาย): not sold, not counted as low or out, greyed in place on the stock page
     var offS = s.offSale || {};
-    var isLow = function(pid){ var n = s.stock[pid]||0; return !offS[pid] && n > 0 && s.prices[pid] > 0 && (n <= 9 || daysLeft(pid) <= 14); };
+    // one rule for ใกล้หมด everywhere. Uniform: 6 or fewer (half a dozen is the smallest order).
+    // Stationery: a third of a pack or less, counting the shelf and the storeroom together; never below 3, and 6 when the pack size is unknown.
+    var packMemo = {}, packOf = function(pid){
+      if (packMemo[pid]) return packMemo[pid];
+      var br = {}, keys = [], room = 0, per = 0, most = -1, onKey = (s.shelf||{})[pid];
+      (s.costs||[]).forEach(function(c){ if (c.pid !== pid) return; var k = brandKey(c); if (!br[k]){ br[k] = {left:0, per:1}; keys.push(k); } br[k].left += Number(c.qty)||0; if (c.cost || br[k].per === 1) br[k].per = Number(c.per)||br[k].per; });
+      (s.pulls||[]).forEach(function(u){ if (u.pid === pid && br[u.key]) br[u.key].left -= Number(u.packs)||0; });
+      keys.forEach(function(k){ var b = br[k], l = Math.max(0, b.left); room += l * b.per; if (b.per > 1 && l > most){ most = l; per = b.per; } });
+      if (onKey && br[onKey] && br[onKey].per > 1) per = br[onKey].per;
+      return (packMemo[pid] = {room:room, per:per, third: per ? Math.max(3, Math.floor(per/3)) : 6}); };
+    var isLow = function(pid){ var n = s.stock[pid]||0, p = PMAP[pid]; if (offS[pid] || !(s.prices[pid] > 0) || !p) return false;
+      if (p.shop === 'u') return n > 0 && n <= 6; var k = packOf(pid), t = n + k.room; return t > 0 && t <= k.third; };
     var lowCount = PRODUCTS.filter(function(p){ return isLow(p.id); }).length;
     var zeroCount = PRODUCTS.filter(function(p){ return !s.prices[p.id]; }).length;
 
@@ -1001,11 +1011,11 @@ export class Component extends DCLogic {
     var wantedOut = Object.keys(DMD).filter(function(k){ return PMAP[k] && (s.stock[k]||0) <= 0; });
     var lowRows = PRODUCTS.filter(function(p){ return isLow(p.id); })
       .map(function(p){ var st = s.stock[p.id], wk = (pace[p.id]||0)/4, dleft = daysLeft(p.id);
-        return Object.assign(pInfoT(p.id), {pid:p.id, shop:p.shop, dleft:dleft, days:'~'+dleft+' วัน', dCls:'dleft '+(dleft <= 7 ? 'r' : 'a'), meta:'ขายสัปดาห์ละ ~'+(Math.round(wk*10)/10)+', เหลือ '+st}); })
-      .sort(function(x,y){ return (x.shop===y.shop ? 0 : (x.shop==='u' ? -1 : 1)) || x.dleft - y.dleft; });
+        var tot = st + (p.shop === 's' ? packOf(p.id).room : 0); return Object.assign(pInfoT(p.id), {pid:p.id, shop:p.shop, left:tot, days:'เหลือ '+tot, dCls:'dleft a', meta: wk > 0 ? 'ขายสัปดาห์ละ ~'+(Math.round(wk*10)/10)+(dleft <= 14 ? ', หมดใน ~'+dleft+' วัน' : '') : 'ขายสัปดาห์ละ ~0'}); })
+      .sort(function(x,y){ return (x.shop===y.shop ? 0 : (x.shop==='u' ? -1 : 1)) || x.left - y.left; });
     var alerts = [
       {key:'ready', tone:'g', count:readyList.length, label:'ของมาแล้ว รอแจ้ง', note: readyList.length ? whoOf(readyList[0]).who+': '+itemLabel(readyList[0].pid) : 'ไม่มีรายการ', go:function(){ self.setState({waitOpen:true, waitTab:'ready', bellOpen:false}); }},
-      {key:'low', tone:'a', count:lowRows.length, label:'ใกล้หมด', note:'หมดภายใน 2 สัปดาห์', go:function(){ self.setState({lowOpen:true, bellOpen:false}); }},
+      {key:'low', tone:'a', count:lowRows.length, label:'ใกล้หมด', note:'ควรสั่งของเพิ่ม', go:function(){ self.setState({lowOpen:true, bellOpen:false}); }},
       {key:'want', tone:'r', count:wantedOut.length, label:'ถูกถามหาแต่หมด', note: wantedOut.length ? itemLabel(wantedOut[0])+' ×'+DMD[wantedOut[0]].n : 'ไม่มีรายการ', go:function(){ self.go('stock',{stockFilter:'want', bellOpen:false}); }},
       {key:'price', tone:'n', count:zeroCount, label:'ยังไม่ตั้งราคา', note:'ขายไม่ได้จนกว่าจะใส่ราคา', go:function(){ self.go('stock',{stockShop:'u', stockFilter:'zero', bellOpen:false}); }}
     ].map(function(a){ a.cls = 'atile '+a.tone+(a.count ? '' : ' off'); a.ncls = 'nrow'+(a.count ? '' : ' off'); a.rcls = 'arw '+a.tone+(a.count ? '' : ' off'); a.icls = 'nnum '+a.tone; return a; });
@@ -1014,8 +1024,8 @@ export class Component extends DCLogic {
     var bellN = bellAlerts.filter(function(a){ return a.count > 0; }).length;
     var bell = {n:String(bellN), has: bellN > 0, label: bellN+' เรื่อง', cls:'bell'+(s.bellOpen ? ' open' : '')+(bkDue ? ' urgent' : ''), open: !!s.bellOpen,
       toggle:function(){ self.setState({bellOpen: !self.state.bellOpen}); }, close:function(){ self.setState({bellOpen:false}); }};
-    var lowGroups = [['ภายใน 1 สัปดาห์', function(r){ return r.dleft <= 7; }], ['ภายใน 2 สัปดาห์', function(r){ return r.dleft > 7; }]]
-      .map(function(g){ return {title:'หมด'+g[0], rows: lowRows.filter(g[1])}; }).filter(function(g){ return g.rows.length; });
+    var lowGroups = [['เครื่องแบบ', function(r){ return r.shop === 'u'; }], ['เครื่องเขียน', function(r){ return r.shop === 's'; }]]
+      .map(function(g){ return {title:g[0], rows: lowRows.filter(g[1])}; }).filter(function(g){ return g.rows.length; });
     var lowPop = {open: !!s.lowOpen, groups: lowGroups, empty: !lowRows.length, close:function(){ self.setState({lowOpen:false}); },
       draft:function(){ self.setState({lowOpen:false}); self.go('stock',{memoOpen:true}); }};
 
@@ -1038,7 +1048,7 @@ export class Component extends DCLogic {
         for (var a1 = wi-1; a1 >= 0 && lo.length < 2; a1--) if (s.stock[sib[a1].id] > 0 && s.prices[sib[a1].id]) lo.unshift(sib[a1]);
         for (var a2 = wi+1; a2 < sib.length && hi.length < 2; a2++) if (s.stock[sib[a2].id] > 0 && s.prices[sib[a2].id]) hi.push(sib[a2]);
         var wt = function(p, me){ var st0 = s.stock[p.id]||0;
-          return {size:p.size, stock: me ? 'ที่ต้องการ' : 'เหลือ '+st0, price: me ? 'หมด' : baht(s.prices[p.id]), cls:'sztile t-'+p.tone+(me ? ' exact out' : ' near')+(!me && st0 <= 9 ? ' low' : ''),
+          return {size:p.size, stock: me ? 'ที่ต้องการ' : 'เหลือ '+st0, price: me ? 'หมด' : baht(s.prices[p.id]), cls:'sztile t-'+p.tone+(me ? ' exact out' : ' near')+(!me && isLow(p.id) ? ' low' : ''),
             add: me ? function(){} : function(){ self.takeInstead(wp.id, p.id); }}; };
         var bl = {size:'', stock:'', price:'', cls:'sztile blank', add:function(){}};
         want.tiles = [0,1].map(function(k){ var q0 = lo[k - (2 - lo.length)]; return q0 ? wt(q0,false) : bl; }).concat([wt(wp,true)]).concat([0,1].map(function(k){ return hi[k] ? wt(hi[k],false) : bl; }));
@@ -1193,7 +1203,7 @@ export class Component extends DCLogic {
       if (isV){
         var vIco = function(n){ return /กบเหลา/.test(n) ? 'sharpener' : /ยางลบ/.test(n) ? 'eraser' : /แฟ้ม/.test(n) ? 'file' : /กล่อง/.test(n) ? 'box' : 'pencil'; };
         var vTiles = s.subs.map(function(x){ var out = !(x.left > 0), q = vCart[x.id]||0;
-          return {name:x.name, sub:x.brand, hasSub:!!x.brand, price:baht2(x.price), stockLabel: out ? 'หมด' : 'เหลือ '+x.left, stockCls:'tstock'+(out ? ' out' : (x.left <= 9 ? ' low' : '')), disabledStr: out ? 'true' : 'false', wrapCls:'sti'+(out ? ' out' : '')+(q ? ' inq' : ''), giCls:'gico gi-write', icoM:icoStyle(vIco(x.name)),
+          return {name:x.name, sub:x.brand, hasSub:!!x.brand, price:baht2(x.price), stockLabel: out ? 'หมด' : 'เหลือ '+x.left, stockCls:'tstock'+(out ? ' out' : (x.left <= (x.bought||0)/3 ? ' low' : '')), disabledStr: out ? 'true' : 'false', wrapCls:'sti'+(out ? ' out' : '')+(q ? ' inq' : ''), giCls:'gico gi-write', icoM:icoStyle(vIco(x.name)),
             noQty: q === 0, hasQty: q > 0, qty:q, inc:function(){ setV(x.id, 1); }, dec:function(){ setV(x.id, -1); }, aria: x.name+' '+baht2(x.price)+' '+(out ? 'หมด' : 'เหลือ '+x.left), add:function(){ if (out){ self.flash(x.name+' หมดแล้ว'); return; } setV(x.id, 1); },
             rm:function(e){ if (window.matchMedia && !window.matchMedia('(hover: hover)').matches) return; if (e && e.preventDefault) e.preventDefault(); if ((self.state.cartV||{})[x.id] > 0) setV(x.id, -1); }}; });
         return {groups:groups, sel:{name:'Vault', giCls:'gico gi-write', icoM:icoStyle('vault'), tiles:vTiles, sections:[{hasHead:false, tiles:vTiles}], none:false, hasFil:false, gOpts:[], lOpts:[]}, paneCls:'uwrap'+(s.sSheet ? ' open' : ''), close:function(){ self.setState({sSheet:false}); }, canSort:false, sortOpen:function(){}};
@@ -1797,11 +1807,11 @@ export class Component extends DCLogic {
         var room = 0, list = keys.map(function(k){ var b = br[k]; b.left = Math.max(0, b.bought - b.pulled); room += b.left * b.per; return b; });
         var total = s.stock[p.id]||0, onKey = (s.shelf||{})[p.id], onB = onKey && br[onKey];
         var shelfN = total, cap = (s.shelfCap||{})[p.id] || (onB && onB.per > 1 ? onB.per : 0) || 20;
-        return {known: keys.length > 0, room: room, shelf: shelfN, off: !!offS[p.id], cap: cap, brands: list, onKey: onKey};
+        return {known: keys.length > 0, third: packOf(p.id).third, room: room, shelf: shelfN, off: !!offS[p.id], cap: cap, brands: list, onKey: onKey};
       };
-      var lowShelf = function(i){ return !i.off && i.shelf < i.cap / 2; };
+      var lowShelf = function(i){ return !i.off && i.shelf <= i.third; };
       // what the to-do list counts, and what lights up on the shelf when a line is picked
-      var shPick = {low:function(p){ if (offS[p.id]) return false; var n = s.stock[p.id]||0; return n > 0 && (shopU ? n <= 5 : lowShelf(stInfo(p))); }, out:function(p){ return !offS[p.id] && s.prices[p.id] > 0 && !(s.stock[p.id] > 0); }, want:function(p){ return !!DMD[p.id]; }, zero:function(p){ return !s.prices[p.id]; }};
+      var shPick = {low:function(p){ return isLow(p.id); }, out:function(p){ return !offS[p.id] && s.prices[p.id] > 0 && !(s.stock[p.id] > 0) && !(p.shop === 's' && packOf(p.id).room > 0); }, want:function(p){ return !!DMD[p.id]; }, zero:function(p){ return !s.prices[p.id]; }};
       var shF = shPick[s.stockFilter] ? s.stockFilter : null, shAll = []; shDefs.forEach(function(d){ shAll = shAll.concat(shItems(d[0]).map(function(p){ return {p:p, tab:d[0]}; })); });
       var shGo = function(k){ var t = Object.assign({}, self.state.shelfTab||{}); t[shopU ? 'u' : 's'] = k; return t; };
       shelf.isRoom = shKey === 'room'; shelf.isVault = shKey === 'vault'; shelf.rcOn = shKey === 'hist'; shelf.isShelf = !shNo[shKey];
@@ -1850,14 +1860,14 @@ export class Component extends DCLogic {
       };
       shelf.tabs = shDefs.map(function(d){
         var its = shItems(d[0]), on = d[0] === shKey, total = 0, warn = 0;
-        its.forEach(function(p){ if (shopU){ var n = s.stock[p.id]||0; total += n; if (n > 0 && n <= 5) warn++; } else { var i = stInfo(p); if (lowShelf(i) && i.room > 0) warn++; } });
+        its.forEach(function(p){ if (shopU){ var n = s.stock[p.id]||0; total += n; if (isLow(p.id)) warn++; } else { var i = stInfo(p); if (lowShelf(i) && i.room > 0) warn++; } });
         return {label:d[1], cls:'rm'+(on ? ' on' : '')+(d[0] === 'hist' ? ' end' : ''), sel: on ? 'true' : 'false', dot:'rmd'+(shF && its.some(shPick[shF]) ? ' on '+shF : ''),
           icoM: iconFlags(d[2]).icoM, pick:function(){ self.setState({shelfTab:shGo(d[0]), editId:null, editFull:false}); }}; });
       var shDef = shDefs.filter(function(d){ return d[0] === shKey; })[0];
       shelf.sign = shopU ? 'ชั้น'+shDef[1] : shDef[1];
       shelf.title = shopU ? 'ชั้นวางเครื่องแบบ' : 'ชั้นวางหน้าร้าน'; shelf.hint = shopU ? 'แตะไซส์เพื่อดูหรือแก้ไข' : 'แตะสินค้าเพื่อดูหรือแก้ไข';
       shelf.wrapCls = (shopU ? 'shwrap' : 'shwrap wst')+(shKey === 'vault' ? ' hid' : ''); shelf.vCls = 'card shsub';
-      shelf.leg1 = 'มีของ'; shelf.leg2 = shopU ? 'ใกล้หมด (5 ตัวหรือน้อยกว่า)' : 'ต่ำกว่าครึ่งของที่ควรมี ควรเติม'; shelf.leg3 = shopU ? 'ความสูงของกองผ้าแทนจำนวนที่มี' : 'ตัวเลขบนป้าย: มีบนชั้น / ควรมี';
+      shelf.leg1 = 'มีของ'; shelf.leg2 = shopU ? 'ใกล้หมด' : 'ควรเติมชั้นวาง'; shelf.leg3 = shopU ? 'ความสูงของกองผ้าแทนจำนวนที่มี' : 'ตัวเลขบนป้าย: มีบนชั้น / ควรมี';
       var vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
       if (typeof window !== 'undefined' && !window.__shRz){ window.__shRz = 1; window.addEventListener('resize', function(){ clearTimeout(window.__shRzT); window.__shRzT = setTimeout(function(){ self.setState({vw: window.innerWidth}); }, 150); }); }
       var per = shopU ? (vw >= 1800 ? 12 : vw > 1180 ? 8 : (vw > 760 ? 6 : 4)) : (vw >= 1800 ? 6 : vw > 760 ? 4 : 2), groups = [], gby = {}, needList = [];
@@ -1875,12 +1885,12 @@ export class Component extends DCLogic {
             if (shopU){
               var n = s.stock[p.id]||0;
               slots.push({cls:slC, item:true, blank:false, add:false, artCls:'shart u', art: svgUri(stack(foldKind(p), n)), name:p.size, q: n ? String(n) : 'หมด', qCap: n ? (p.part === 'set' ? ' ชุด' : ' ตัว') : '', price:'', two:false,
-                tgCls:'shtg one'+(n === 0 ? ' z' : (n <= 5 ? ' low' : '')), aria:itemLabel(p.id)+' เหลือ '+n, open: openEditFor(p)});
+                tgCls:'shtg one'+(n === 0 ? ' z' : (isLow(p.id) ? ' low' : '')), aria:itemLabel(p.id)+' เหลือ '+n, open: openEditFor(p)});
             } else {
-              var info = stInfo(p), k = shelfKind(p), lo = lowShelf(info);
+              var info = stInfo(p), k = shelfKind(p), lo = isLow(p.id), fl = !lo && lowShelf(info) && info.room > 0;
               var it = Object.assign({sh: info.shelf, cap: info.cap}, k);
               slots.push({cls:slC, item:true, blank:false, add:false, art: svgUri(shelfArt(it)), artCls:'shart'+(info.shelf && !info.off ? '' : ' none'), name: tagName(p), q: info.off ? 'พักขาย' : String(info.shelf), qCap: info.off ? '' : ' / '+info.cap, price:'', two:true,
-                tgCls:'shtg two'+(info.off || info.shelf <= 0 ? ' z' : (lo ? ' low' : '')), aria:(p.short || p.name)+' บนชั้น '+info.shelf+' จาก '+info.cap, open: openEditFor(p)});
+                tgCls:'shtg two'+(info.off ? ' z' : (lo && info.shelf > 0 ? ' low' : (fl ? ' fill' : (info.shelf <= 0 ? ' z' : '')))), aria:(p.short || p.name)+' บนชั้น '+info.shelf+' จาก '+info.cap, open: openEditFor(p)});
             }
           }
           var gg = shopU && g.items[0] ? g.items[0].gender : '';
@@ -2186,7 +2196,7 @@ export class Component extends DCLogic {
       var tdF = function(k, l){ return tdRow(k, l, tdN(k), function(){ self.setState({stockFilter: shF === k ? 'all' : k}); }, shF === k); };
       todo.rows = [tdRow('wait', 'นักเรียนรอของ', String(readyList.length + heldList.length + waitingList.length), function(){ self.setState({waitOpen:true}); })].concat(shopU ? [] : [tdRow('fill', 'เติมชั้นวาง', String(nn), shelf.fill)]).concat([tdF('low', 'ใกล้หมด'), tdF('out', 'หมด'), tdF('want', 'ถูกถามหา'), tdF('zero', 'ยังไม่ตั้งราคา')]);
       var tdK = shF || 'low'; todo.title = {low:'ใกล้หมด', out:'หมด', want:'ถูกถามหา', zero:'ยังไม่ตั้งราคา'}[tdK]; todo.cls = 'tdks'+(shopU ? '' : ' six');
-      todo.list = shAll.filter(function(x){ return shPick[tdK](x.p); }).map(function(x){ var n = tdK === 'want' ? DMD[x.p.id].n : s.stock[x.p.id]||0;
+      todo.list = shAll.filter(function(x){ return shPick[tdK](x.p); }).map(function(x){ var n = tdK === 'want' ? DMD[x.p.id].n : (s.stock[x.p.id]||0) + (shopU ? 0 : packOf(x.p.id).room);
         return {name: shopU ? itemLabel(x.p.id) : x.p.cat === 'tools' ? String(x.p.name).split(' · ')[0] : (x.p.short || String(x.p.name).split(' · ')[0]), n:String(n), nCls: tdK === 'low' ? 'lo' : '', go:function(){ openEditFor(x.p)(); self.setState({shelfTab:shGo(x.tab)}); }}; });
       todo.none = !todo.list.length;
     }
@@ -2956,11 +2966,11 @@ export class Component extends DCLogic {
         var files = shopsOut.map(function(k){ return 'สต็อก'+(k==='u' ? 'เครื่องแบบ' : 'เครื่องเขียน')+(s.expVer === 'own' ? ' สำหรับสั่งซื้อ' : '')+' '+d2+ext; });
         var seg = function(list, cur, key){ return list.map(function(o){ return {label:o[1], cls:'segb'+(cur===o[0] ? ' on' : ''), pick:function(){ var u = {}; u[key] = o[0]; self.setState(u); }}; }); };
         var pshop = shopsOut[0], prods = PRODUCTS.filter(function(p){ return p.shop === pshop; });
-        var stc = function(n){ return 'ecell'+(n <= 0 ? ' z' : (n <= 9 ? ' l' : ' g')); };
+        var stc = function(n, id){ return 'ecell'+(n <= 0 ? ' z' : (isLow(id) ? ' l' : ' g')); };
         var lastCost = function(pid){ return latestCost(s, pid); };
         var own = s.expVer === 'own', showC = own, showP = true, showD = own, tot = 0, valP = 0, valC = 0, dTot = 0;
         var mkRow = function(p){ var n = s.stock[p.id]||0, c0 = lastCost(p.id), pr = s.prices[p.id]||0, dn = (DMD[p.id] && DMD[p.id].n) || 0, tn = TERMP[p.id] || 0; tot += n; valP += n*pr; valC += n*(c0||0); dTot += dn;
-          return {label: pshop === 'u' ? p.size : p.name, n:n, cls:stc(n), dmd: dn ? String(dn) : '—', dmdCls: dn ? 'ecell d' : '', term: tn ? String(tn) : '—', cost: c0 ? baht2(c0) : '—', price: pr ? baht(pr) : '—'}; };
+          return {label: pshop === 'u' ? p.size : p.name, n:n, cls:stc(n, p.id), dmd: dn ? String(dn) : '—', dmdCls: dn ? 'ecell d' : '', term: tn ? String(tn) : '—', cost: c0 ? baht2(c0) : '—', price: pr ? baht(pr) : '—'}; };
         var groups = [], gm = {};
         if (pshop === 'u'){
           prods.forEach(function(p){ if (!gm[p.name]){ gm[p.name] = {name:p.name, rows:[], total:0}; groups.push(gm[p.name]); } var r = mkRow(p); gm[p.name].rows.push(r); gm[p.name].total += r.n; });
