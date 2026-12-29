@@ -295,10 +295,10 @@ export class Component extends DCLogic {
   // sales list -> {bills, rows} for Excel (history export, daily report, backup)
   salesBook(list){ var self = this, st = this.state, rows = [], bills = [];
         (list||[]).forEach(function(x){ var tot = saleTotal(x), cl = x.code ? (self.classFor(x.code, x.date) || '') : '', nm = x.code ? (st.names[x.code] || x.tempName || '') : '';
-          var base = {'วันที่': x.date, 'เวลา': x.time || '', 'ร้าน': x.shop === 'u' ? 'เครื่องแบบ' : x.shop === 'v' ? 'Vault' : 'เครื่องเขียน', 'รหัสนักเรียน': x.code || '', 'ชื่อ': nm, 'ชั้น': cl};
-          bills.push(Object.assign({}, base, {'รายการ': itemsText(x), 'รวม (บาท)': tot, 'เงินสด': x.voided ? 0 : tot - (x.transfer||0), 'โอน': x.voided ? 0 : (x.transfer||0), 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : (x.backdated ? 'บันทึกย้อนหลัง' : '')}));
+          var base = {'วันที่': x.date, 'เวลา': x.time || '', 'ร้าน': x.shop === 'u' ? 'เครื่องแบบ' : 'เครื่องเขียน', 'รหัสนักเรียน': x.code || '', 'ชื่อ': nm, 'ชั้น': cl};
+          bills.push(Object.assign({}, base, {'รายการ': itemsText(x), 'รวม (บาท)': tot, 'เงินสด': x.voided ? 0 : tot - (x.transfer||0), 'โอน': x.voided ? 0 : (x.transfer||0), 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : (x.shop === 'v' ? 'Vault' : x.backdated ? 'บันทึกย้อนหลัง' : '')}));
           x.items.forEach(function(it){ var p = PMAP[it.pid] || {};
-            rows.push(Object.assign({}, base, {'สินค้า': p.name || it.vn || it.pid, 'ขนาด': p.size || '', 'จำนวน': it.qty, 'ราคา': it.price, 'รวม (บาท)': it.qty*it.price, 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : ''})); }); });
+            rows.push(Object.assign({}, base, {'สินค้า': p.name || it.vn || it.pid, 'ขนาด': p.size || '', 'จำนวน': it.qty, 'ราคา': it.price, 'รวม (บาท)': it.qty*it.price, 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : x.shop === 'v' ? 'Vault' : ''})); }); });
     return {bills:bills, rows:rows}; }
   openItemFromWait(pid){ this.setState({waitOpen:false, waitHi:null, editId:pid}); }
   openWaitFor(pid){ var self = this; this.setState({editId:null, waitOpen:true, waitHi:pid});
@@ -816,14 +816,16 @@ export class Component extends DCLogic {
     }
 
     // ---------- dashboard ----------
-    var sinceMap = {today:TODAY, week:addDays(TODAY,-6), month:'2026-10-01', term:'2026-05-16'};
+    var sinceMap = {today:TODAY, week:addDays(TODAY,-6), month:TODAY.slice(0,8)+'01', term:'2026-05-16'};
     var since = sinceMap[s.period];
-    var ps = s.sales.filter(function(x){ return x.date >= since && x.date <= TODAY; });
-    var uS = ps.filter(function(x){ return x.shop==='u'; }), sS = ps.filter(function(x){ return x.shop==='s'; });
+    // sales figures count Vault as stationery, like the history does; the drawer and ปิดยอด below stay on the shops' own sales
+    var dSales = s.sales.concat(vaultSales(s0.subs));
+    var ps = dSales.filter(function(x){ return x.date >= since && x.date <= TODAY; });
+    var uS = ps.filter(function(x){ return x.shop==='u'; }), sS = ps.filter(function(x){ return x.shop!=='u'; });
     var sum = function(arr){ return arr.reduce(function(a,x){ return a+saleTotal(x); },0); };
     var transferSum = ps.reduce(function(a,x){ return a+x.transfer; },0);
     var prevSince = addDays(since, -((s.period==='today' ? 1 : (s.period==='week' ? 7 : 0))));
-    var prevPs = s.period==='today' || s.period==='week' ? s.sales.filter(function(x){ return x.date >= prevSince && x.date < since; }) : [];
+    var prevPs = s.period==='today' || s.period==='week' ? dSales.filter(function(x){ return x.date >= prevSince && x.date < since; }) : [];
     var curT = sum(ps), prevT = sum(prevPs), cashT = curT - transferSum;
     var cashPct = curT ? Math.round(cashT/curT*100) : 0, circ = 2*Math.PI*40;
     var hr = new Date().getHours();
@@ -841,8 +843,8 @@ export class Component extends DCLogic {
     });
     var dayList = []; for (var i=6; i>=0; i--) dayList.push(addDays(TODAY,-i));
     var dayVals = dayList.map(function(d){
-      var ds = s.sales.filter(function(x){ return x.date===d; });
-      return {d:d, u:sum(ds.filter(function(x){ return x.shop==='u'; })), s:sum(ds.filter(function(x){ return x.shop==='s'; }))};
+      var ds = dSales.filter(function(x){ return x.date===d; });
+      return {d:d, u:sum(ds.filter(function(x){ return x.shop==='u'; })), s:sum(ds.filter(function(x){ return x.shop!=='u'; }))};
     });
     var maxV = Math.max.apply(null, dayVals.map(function(v){ return Math.max(v.u, v.s); }).concat([1]));
     var AW = 560, AH = 200, pt = function(k){ return dayVals.map(function(v,i){ return [Math.round(i*AW/6), Math.round(AH-10-(v[k]/maxV*(AH-36)))]; }); };
@@ -853,7 +855,7 @@ export class Component extends DCLogic {
       days: dayVals.map(function(v,i){ var dn = ['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'][new Date(v.d+'T00:00:00').getDay()]; return {label: v.d===TODAY ? 'วันนี้' : dn, x: Math.round(i/6*1000)/10, cls:'ad'+(i===0?' first':(i===6?' last today':''))}; })};
     var days = [];
     var agg = {};
-    ps.forEach(function(x){ x.items.forEach(function(i){ var k = PMAP[i.pid].mergedInto || i.pid; agg[k] = agg[k] || {qty:0, rev:0}; agg[k].qty += i.qty; agg[k].rev += i.qty*i.price; }); });
+    ps.forEach(function(x){ x.items.forEach(function(i){ if (!PMAP[i.pid]) return; var k = PMAP[i.pid].mergedInto || i.pid; agg[k] = agg[k] || {qty:0, rev:0}; agg[k].qty += i.qty; agg[k].rev += i.qty*i.price; }); });
     var pInfoT = function(pid){ var p = PMAP[pid]; return Object.assign({pname:p.name, psize: p.size ? '#'+p.size : '', giCls:'gico gi-'+(p.shop==='u' ? p.tone : p.cat)+gx(p.name)}, iconFlags(p.icon, p), sFlags(p.icon, p)); };
     var topIds = Object.keys(agg).sort(function(a,b){ return agg[b].qty - agg[a].qty || agg[b].rev - agg[a].rev; });
     var topMax = topIds.length ? agg[topIds[0]].qty : 1;
@@ -1615,18 +1617,18 @@ export class Component extends DCLogic {
     var hShop = s.hShop || 'all', hq = (s.hQ||'').trim().toLowerCase(), hPay = s.hPay || 'all', hStuA = s.hStuSel || [], hSellerA = s.hSellerSel || [];
     var sellerNames = []; histSales.forEach(function(x){ if (sellerNames.indexOf(x.seller) < 0) sellerNames.push(x.seller); });
     var hList = histSales.filter(function(x){
-      if (hShop !== 'all' && x.shop !== hShop) return false;
+      if (hShop !== 'all' && (x.shop === 'v' ? 's' : x.shop) !== hShop) return false;
       if (rng && (x.date < rng[0] || x.date > rng[1])) return false;
       if (hPay === 'cash' && x.transfer > 0) return false;
       if (hPay === 'transfer' && !(x.transfer > 0)) return false;
       var un = self.isUnmatched(x);
       if (hStuA.length && !hStuA.some(function(k){ return k === 'has' ? !!(x.code && !un) : (k === 'unmatched' ? un : !x.code); })) return false;
       if (hSellerA.length && hSellerA.indexOf(x.seller) < 0) return false;
-      if (hq){ var hay = [x.code, isOwner ? (s.names[x.code]||'') : '', x.tempName, x.seller, itemsText(x)].join(' ').toLowerCase(); if (hay.indexOf(hq) < 0) return false; }
+      if (hq){ var hay = [x.code, isOwner ? (s.names[x.code]||'') : '', x.tempName, x.seller, x.shop === 'v' ? 'vault' : '', itemsText(x)].join(' ').toLowerCase(); if (hay.indexOf(hq) < 0) return false; }
       return true;
     }).sort(function(a,b){ return (b.date+b.time).localeCompare(a.date+a.time); });
     var hFiltering = !!(hq || rng || hPay !== 'all' || hStuA.length || hSellerA.length);
-    var SHOPN = {u:'เครื่องแบบ', s:'เครื่องเขียน', v:'Vault'}, vOnly = hShop === 'v';
+    var SHOPN = {u:'เครื่องแบบ', s:'เครื่องเขียน', v:'เครื่องเขียน'};
     var saleRow = function(x){
       var tot = saleTotal(x), un = self.isUnmatched(x), cl = x.code ? self.classFor(x.code, x.date) : null, v = !!x.voided;
       var who, whoSub;
@@ -1644,7 +1646,7 @@ export class Component extends DCLogic {
       if (un && !v) tags.push({label:'รหัสยังไม่จับคู่', cls:'dtag amber'});
       if (x.log && x.log.length && !v) tags.push({label:'แก้ไขแล้ว', cls:'dtag grey'});
       if (x.backdated && !v) tags.push({label:'บันทึกย้อนหลัง'+(x.rcpt ? ' ใบเสร็จ '+x.rcpt : ''), cls:'dtag amber'});
-      return {time:x.time, who:who, whoSub:whoSub, items:itemsText(x), tags:tags, total:(x.shop === 'v' ? baht2 : baht)(tot), shopLabel:SHOPN[x.shop], shopCls:'shoplbl '+x.shop,
+      return {time:x.time, who:who, whoSub:whoSub, items:itemsText(x), tags:tags, total:(x.shop === 'v' ? baht2 : baht)(tot), shopLabel:SHOPN[x.shop], shopCls:'shoplbl '+(x.shop === 'v' ? 's' : x.shop),
         cls:'srow2 '+x.shop+(v ? ' void' : '')+(s.saleId === x.id ? ' sel' : ''), icoCls:'sico '+x.shop, isU:x.shop==='u', isS:x.shop==='s', isV:x.shop==='v', icoV:icoStyle('vault'), open:function(){ self.setState({saleId:x.id, saleEdit:null, saleVoidAsk:false}); }};
     };
     var THMF = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
@@ -1656,20 +1658,20 @@ export class Component extends DCLogic {
       var M = mmap[mk];
       if (!M.dmap[x.date]){ var dd = new Date(x.date+'T00:00:00'); M.dmap[x.date] = {key:x.date, title:THWD[dd.getDay()]+' '+thD2(x.date), sales:[], n:0, t:0, u:0, sv:0, cash:0, tr:0, pcs:0, vn:0, vt:0}; M.days.push(M.dmap[x.date]); }
       var D = M.dmap[x.date]; D.sales.push(x);
-      if (x.shop === 'v'){ D.vn++; D.vt += saleTotal(x); M.vt += saleTotal(x); if (!vOnly) return; }
-      if (!x.voided){ var tt = saleTotal(x); D.n++; D.t += tt; M.n++; M.t += tt; if (x.shop==='u') D.u += tt; else if (x.shop==='s') D.sv += tt; D.tr += (x.transfer||0); D.cash += tt - (x.transfer||0); D.pcs += x.items.reduce(function(a,i){ return a+i.qty; },0); }
+      if (x.shop === 'v'){ D.vn++; D.vt += saleTotal(x); }
+      if (!x.voided){ var tt = saleTotal(x); D.n++; D.t += tt; M.n++; M.t += tt; if (x.shop==='u') D.u += tt; else D.sv += tt; D.tr += (x.transfer||0); D.cash += tt - (x.transfer||0); D.pcs += x.items.reduce(function(a,i){ return a+i.qty; },0); }
     });
     var hKeys = hMonths.map(function(M){ return M.key; });
     var firstMonth = hMonths[0] && hMonths[0].key, firstDay = hList[0] && hList[0].date;
     hMonths = hMonths.map(function(M){
       var mo = (s.hMonths && M.key in s.hMonths) ? s.hMonths[M.key] : (hFiltering || M.key === firstMonth);
-      return {title:M.title, sub:M.n+' รายการ'+(M.vt && !vOnly ? ', Vault '+baht2(M.vt) : ''), total:baht(M.t), isOpen:mo, chevCls:'hchev'+(mo ? ' up' : ''),
+      return {title:M.title, sub:M.n+' รายการ', total:baht(M.t), isOpen:mo, chevCls:'hchev'+(mo ? ' up' : ''),
         toggle:function(){ var o = Object.assign({}, self.state.hMonths||{}); o[M.key] = !mo; self.setState({hMonths:o}); },
         days: M.days.map(function(D){
           var dop = (s.hDays && D.key in s.hDays) ? s.hDays[D.key] : (hFiltering || D.key === TODAY || D.key === firstDay);
-          return {title:D.title, count:D.n+' รายการ'+(D.sales.length - (vOnly ? 0 : D.vn) > D.n ? ', ยกเลิก '+(D.sales.length - D.vn - D.n) : '')+(D.vn && !vOnly ? ', Vault '+D.vn : ''), total:baht(D.t), isOpen:dop, did:'hd-'+D.key, cls:'hday'+(dop ? ' open' : ''), chevCls:'hchev'+(dop ? ' up' : ''),
-            hasU: D.u > 0, hasS: D.sv > 0, hasV: D.vn > 0, actCls:'brow cact hdact'+(D.u > 0 || D.sv > 0 ? '' : ' gone'), uTot:baht(D.u), sTot:baht(D.sv), vTot:baht2(D.vt), icoV:icoStyle('vault'),
-            stats:'เงินสด '+baht(D.cash)+'\u2003โอน '+baht(D.tr)+'\u2003'+D.pcs+' ชิ้น'+(D.vn && !vOnly ? '\u2003Vault '+baht2(D.vt)+' (แยกยอด)' : ''),
+          return {title:D.title, count:D.n+' รายการ'+(D.sales.length > D.n ? ', ยกเลิก '+(D.sales.length - D.n) : ''), total:baht(D.t), isOpen:dop, did:'hd-'+D.key, cls:'hday'+(dop ? ' open' : ''), chevCls:'hchev'+(dop ? ' up' : ''),
+            hasU: D.u > 0, hasS: D.sv > 0, hasCS: D.sv > D.vt, actCls:'brow cact hdact'+(D.u > 0 || D.sv > D.vt ? '' : ' gone'), uTot:baht(D.u), sTot:baht(D.sv),
+            stats:'เงินสด '+baht(D.cash)+'\u2003โอน '+baht(D.tr)+'\u2003'+D.pcs+' ชิ้น'+(D.vn ? '\u2003รวม Vault '+baht2(D.vt) : ''),
             rows: D.sales.map(saleRow),
             toggle:function(){ var o = Object.assign({}, self.state.hDays||{}); o[D.key] = !dop; self.setState({hDays:o}); },
             copyU:function(){ self.setState({cpv:{k:'u', date:D.key}}); },
@@ -1682,20 +1684,20 @@ export class Component extends DCLogic {
     // month calendar beside the list; a day opens in the list, a sale opens in the calendar's place
     var big = window.innerWidth >= 1700, hcalAt = hKeys.indexOf(s.hCalM) >= 0 ? hKeys.indexOf(s.hCalM) : 0, hcK = hKeys[hcalAt] || TODAY.slice(0,7), hcM = mmap[hcK] || {dmap:{}, n:0, t:0, days:[]};
     var hcal = (function(){
-      var p = hcK.split('-').map(Number), last = new Date(p[0], p[1], 0).getDate(), cash = 0, tr = 0, mx = 0, u = {n:0, t:0}, v = {n:0, t:0}, w0 = {n:0, t:0}, wk = [1,2,3,4,5], cells = [];
+      var p = hcK.split('-').map(Number), last = new Date(p[0], p[1], 0).getDate(), cash = 0, tr = 0, mx = 0, u = {n:0, t:0}, v = {n:0, t:0}, wk = [1,2,3,4,5], cells = [];
       hcM.days.forEach(function(D){ cash += D.cash; tr += D.tr; mx = Math.max(mx, D.t); var w = new Date(D.key+'T00:00:00').getDay(); if (w === 6 && wk.indexOf(6) < 0) wk.push(6); if (w === 0 && wk.indexOf(0) < 0) wk.push(0);
-        D.sales.forEach(function(x){ if (x.voided) return; var o = x.shop === 'u' ? u : x.shop === 'v' ? w0 : v; o.n++; o.t += saleTotal(x); }); });
+        D.sales.forEach(function(x){ if (x.voided) return; var o = x.shop === 'u' ? u : v; o.n++; o.t += saleTotal(x); }); });
       if (wk.indexOf(0) >= 0 && wk.indexOf(6) < 0) wk.push(6);
       wk.sort(function(a, b){ return (a||7) - (b||7); });
       for (var d = 1; d <= last; d++){
         var w = new Date(p[0], p[1]-1, d).getDay(), at = wk.indexOf(w); if (at < 0) continue;
-        if (!cells.length) for (var g = 0; g < at; g++) cells.push({n:'', amt:'', cls:'hcc gap', sty:'', tip:'', off:'true', uCls:'', sCls:'', vCls:'', pick:function(){}});
+        if (!cells.length) for (var g = 0; g < at; g++) cells.push({n:'', amt:'', cls:'hcc gap', sty:'', tip:'', off:'true', uCls:'', sCls:'', pick:function(){}});
         (function(key, n){
           var D = hcM.dmap[key], sold = D && D.n > 0, has = !!D;
           cells.push({n:n, amt: sold ? baht(D.t) : '', off: has ? 'false' : 'true', cls:'hcc'+(has ? '' : ' off')+(key === (s.hCalD || TODAY) ? ' on' : ''),
             sty: sold ? 'background: color-mix(in srgb, #1E2228 '+Math.round(4+(mx ? D.t/mx : 0)*22)+'%, #fff)' : '',
-            uCls:'hcp'+(D && D.u > 0 ? ' u' : ''), sCls:'hcp'+(D && D.sv > 0 ? ' s' : ''), vCls:'hcp'+(D && D.vn > 0 ? ' v' : ''),
-            tip: thDate(key)+(has ? ': เครื่องแบบ '+baht(D.u)+', เครื่องเขียน '+baht(D.sv)+(D.vn ? ', Vault '+baht2(D.vt) : '') : ': ไม่มีการขาย'),
+            uCls:'hcp'+(D && D.u > 0 ? ' u' : ''), sCls:'hcp'+(D && D.sv > 0 ? ' s' : ''),
+            tip: thDate(key)+(has ? ': เครื่องแบบ '+baht(D.u)+', เครื่องเขียน '+baht(D.sv)+(D.vn ? ' (รวม Vault '+baht2(D.vt)+')' : '') : ': ไม่มีการขาย'),
             pick:function(){ if (!has) return; var om = Object.assign({}, self.state.hMonths||{}), od = Object.assign({}, self.state.hDays||{}); om[hcK] = true; od[key] = true;
               self.setState({hMonths:om, hDays:od, hCalD:key}); setTimeout(function(){ var el = document.getElementById('hd-'+key); if (el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 60); }});
         })(hcK+'-'+(d < 10 ? '0' : '')+d, d);
@@ -1704,11 +1706,11 @@ export class Component extends DCLogic {
       return {show: !(big && s.saleId && histSales.some(function(x){ return x.id === s.saleId; })), title: THMF[p[1]-1]+' '+(p[0]+543), cells:cells, gridCls:'hcalc c'+wk.length, heads: wk.map(function(w){ return {t:THWD[w]}; }),
         prev:step(1), next:step(-1), prevCls:'hcn'+(hKeys[hcalAt+1] ? '' : ' off'), nextCls:'hcn'+(hcalAt > 0 ? '' : ' off'),
         stats:[{l:'ยอดขาย', v:baht(hcM.t)}, {l:'เงินสด', v:baht(cash)}, {l:'โอน', v:baht(tr)}, {l:'รายการ', v:hcM.n}],
-        shops:[{l:'เครื่องแบบ', n:u.n, v:baht(u.t)}, {l:'เครื่องเขียน', n:v.n, v:baht(v.t)}, {l:'Vault (แยกยอด)', n:w0.n, v:baht2(w0.t)}]};
+        shops:[{l:'เครื่องแบบ', n:u.n, v:baht(u.t)}, {l:'เครื่องเขียน', n:v.n, v:baht(v.t)}]};
     })();
     var dsh = {big:big, flat:!big};
-    dsh.latest = allSales.filter(function(x){ return !x.voided; }).slice().sort(function(a, b){ var p = a.date+' '+a.time, q = b.date+' '+b.time; return p < q ? 1 : p > q ? -1 : 0; }).slice(0,6).map(function(x){
-      var o = saleRow(x); return {t: x.date === TODAY ? x.time : thDate(x.date).split(' ').slice(0,2).join(' '), who: x.code ? o.who : o.items, amt:o.total, shop:o.shopLabel, dot:'dld '+x.shop,
+    dsh.latest = histSales.filter(function(x){ return !x.voided; }).slice().sort(function(a, b){ var p = a.date+' '+a.time, q = b.date+' '+b.time; return p < q ? 1 : p > q ? -1 : 0; }).slice(0,6).map(function(x){
+      var o = saleRow(x); return {t: x.date === TODAY ? x.time : thDate(x.date).split(' ').slice(0,2).join(' '), who: x.code ? o.who : o.items, isV: x.shop === 'v', noV: x.shop !== 'v', amt:o.total, shop:o.shopLabel, dot:'dld '+x.shop,
         go:function(){ var od = {}, om = {}; od[x.date] = true; om[x.date.slice(0,7)] = true; self.go('history', {saleId:x.id, hDays:od, hMonths:om, hCalM:x.date.slice(0,7), hCalD:x.date}); }}; });
     dsh.none = !dsh.latest.length;
     var hPills = [];
@@ -1740,7 +1742,7 @@ export class Component extends DCLogic {
       paySeg: hPayList.map(function(c){ return {label:c[1], cls:'segb'+(hPay===c[0] ? ' on' : ''), pick:function(){ self.setState({hPay:c[0]}); }}; }),
       pills: hPills, hasPills: hPills.length > 0, pillCount: hPills.length, fOpen: !!s.hFilterOpen, fbtnCls: 'fbtn'+(hPills.length ? ' act' : ''),
       resultText: 'แสดงผล', resultN: String(hList.filter(function(x){ return !x.voided; }).length),
-      summary: hList.length ? (hList.filter(function(x){ return !x.voided; }).length+' รายการ, '+baht(hList.reduce(function(a,x){ return a+(x.voided || (x.shop === 'v' && !vOnly) ? 0 : saleTotal(x)); },0))) : ''
+      summary: hList.length ? (hList.filter(function(x){ return !x.voided; }).length+' รายการ, '+baht(hList.reduce(function(a,x){ return a+(x.voided ? 0 : saleTotal(x)); },0))) : ''
     };
     // ---------- sale detail ----------
     var mg = {open:false, opts:[]};
@@ -1852,8 +1854,8 @@ export class Component extends DCLogic {
         ed.items.forEach(function(i){ nm[i.pid] = (nm[i.pid]||0) + i.qty; eTotal += i.qty*i.price; if (ks.indexOf(i.pid) < 0) ks.push(i.pid); });
         ks.forEach(function(k){ var d0 = (om[k]||0) - (nm[k]||0); if (d0) diff.push({label:itemLabel(k), text: d0 > 0 ? 'คืนเข้าสต็อก +'+d0 : 'หักสต็อกเพิ่ม '+(-d0), cls:'rvrow vrow '+(d0 > 0 ? 'dplus' : 'dminus'), now:s.stock[k]||0, after:(s.stock[k]||0)+d0}); });
       }
-      sale = {open:true, side: s.page === 'history' && window.innerWidth >= 1700, pop: !(s.page === 'history' && window.innerWidth >= 1700), sideCls:'mpanel hsale '+sx.shop, panelCls:'mpanel wide mfix cnr '+sx.shop, when: thDate(sx.date)+' เวลา '+sx.time+' น. โดย '+sx.seller, total: baht(stot), shopLabel: SHOPN[sx.shop], shopCls:'shoplbl '+sx.shop,
-        tags: sr.tags.filter(function(t){ return t.cls !== 'dtag vt'; }), who: sr.who, whoSub: sr.whoSub || '—', payMain: payMain, paySub: paySub || '—',
+      sale = {open:true, side: s.page === 'history' && window.innerWidth >= 1700, pop: !(s.page === 'history' && window.innerWidth >= 1700), sideCls:'mpanel hsale '+sx.shop, panelCls:'mpanel wide mfix cnr '+sx.shop, when: thDate(sx.date)+' เวลา '+sx.time+' น. โดย '+sx.seller, total: baht(stot), shopLabel: SHOPN[sx.shop], shopCls:'shoplbl '+(sx.shop === 'v' ? 's' : sx.shop),
+        tags: sr.tags, who: sr.who, whoSub: sr.whoSub || '—', payMain: payMain, paySub: paySub || '—',
         pieces: sx.items.reduce(function(a,i){ return a+i.qty; },0)+' ชิ้น', lines: sx.items.length+' รายการ',
         canOpenStudent: isOwner && !!sx.code && !self.isUnmatched(sx),
         openStudent: function(){ self.setState({saleId:null}); self.go('student',{studentId:sx.code}); },
