@@ -452,7 +452,8 @@ export class Component extends DCLogic {
     var self = this, calm = window.matchMedia('(prefers-reduced-motion: reduce)'), OUT = 'cubic-bezier(.22,1,.36,1)', BOUNCE = 'cubic-bezier(.34,1.36,.64,1)';
     var phone = function(){ return window.innerWidth <= 760; };
     var play = function(el, kf, ms, ease, delay){ try { return el.animate(kf, {duration:ms, easing:ease||OUT, delay:delay||0, fill: delay ? 'backwards' : 'none'}); } catch(e){ return null; } };
-    var fade = function(el, ms){ play(el, [{opacity:0},{opacity:1}], ms||200, 'ease-out'); };
+    var fade = function(el, ms){ play(el, [{opacity:0},{opacity:1}], ms||200, 'ease-out'); }, SOFT = [{opacity:.7},{opacity:1}], SMS = 160; // the one fade used when something switches: light, in place. Only highlights (toggle, tab line, menu) glide.
+    var soften = function(el){ return play(el, SOFT, SMS, 'ease-out'); };
     var K = 1, R = function(el){ var q = el.getBoundingClientRect(); return K === 1 ? q : {left:q.left/K, top:q.top/K, right:q.right/K, bottom:q.bottom/K, width:q.width/K, height:q.height/K}; };
     var MENU = '.mselmenu,.tljpop,.mnu,.fpop,.npop,.cbpop,.bdpop,.trpop,.zpop,.lpop', ENTER = '.mback,.toast,.okt,.hsale,.hcal,.tdc,.tdl,.hdbody,.crow,'+MENU, REUSE = /(^| )(crow|hsale|hcal|tdc|tdl|hdbody)( |$)/;
     var NUM = '.dock b,.tamt,.money b,.dside b,.dbig,.damt,.hcals b,.qk3 b,.tdk b,.shtg .l2,.shtg b,.crow .qty span,.crow .csub';
@@ -470,7 +471,7 @@ export class Component extends DCLogic {
     var see = function(q){ return q.width > 0 && q.height > 0 && q.bottom > 0 && q.top < window.innerHeight/K; };
     var take = function(){ var M = new Map(), A = document.body.getElementsByTagName('*'), i, e; at0 = null;
       for (i = 0; i < A.length; i++){ e = A[i]; if (e.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue; if (e.classList.contains('leaving')){ i += e.getElementsByTagName('*').length; continue; } var q = R(e); if (see(q)) M.set(e, q); }
-      var sd = document.querySelector(SIDE), sq = sd && M.get(sd); side0 = sq && window.innerWidth >= 1700 ? {el:sd, q:sq, copy:sd.cloneNode(true), top:sd.scrollTop, sale:!!sd.querySelector('.hsale')} : null; at0 = {t:performance.now(), y:window.scrollY, m:M}; };
+      var sd = document.querySelector(SIDE), sq = sd && M.get(sd); side0 = sq && window.innerWidth >= 1700 ? {el:sd, q:sq, done:false} : null; at0 = {t:performance.now(), y:window.scrollY, m:M}; };
     // a fading copy sits in its own layer, inside empty stand-ins of its parents so it keeps its look; the page itself is not touched
     var ghost = function(n, q, parent, kf, ms, ease){ var g = n.cloneNode(true), A = n.querySelectorAll('input,select,textarea'), B = g.querySelectorAll('input,select,textarea'), z = 0, inner = null, top = null, x, i;
       for (i = 0; i < A.length; i++) if (B[i] && A[i].type !== 'file') B[i].value = A[i].value;
@@ -494,22 +495,22 @@ export class Component extends DCLogic {
       var dockd = [].filter.call(document.querySelectorAll('.dock'), function(k){ var q = S.m.get(k); return q && !k.closest('.leaving') && Math.abs(R(k).height-q.height) > 2; })[0]; var deep = function(e){ var d = 0; while ((e = e.parentElement)) d++; return d; }, lost = new Map();
       parents.slice().forEach(function(p){ var up = p.parentElement, k = 0; while (up && k++ < 3 && !up.matches('.content,.main,.app,.mback,body')){ if (parents.indexOf(up) < 0) parents.push(up); up = up.parentElement; } });
       parents.sort(function(a, b){ return deep(b)-deep(a); }).forEach(function(p){ var q = S.m.get(p); if (!q || (dockd && p !== dockd && dockd.contains(p)) || p.matches('.content,.main,.app,.mback,.split,.smain,body,html,tr,tbody,table')) return; var c = getComputedStyle(p); if (c.display.indexOf('inline') === 0) return; var n = R(p), d = n.height-q.height; if (Math.abs(d) < 3 || Math.abs(n.width-q.width) > 3) return;
-        var pad = c.boxSizing === 'border-box' ? 0 : n.height-parseFloat(c.height); if (p.matches('.dock')) [].forEach.call(p.children, function(k){ go(k, [{translate:'0 '+(-d)+'px'},{translate:'0 0'}], 260); }); lost.set(p, -d); go(p, [{height:(q.height-pad)+'px', minHeight:'0px', overflow:'clip'},{height:(n.height-pad)+'px', minHeight:'0px', overflow:'clip'}], 260); });
+        var pad = c.boxSizing === 'border-box' ? 0 : n.height-parseFloat(c.height); if (p.matches('.dock')) [].forEach.call(p.children, function(k){ go(k, [{translate:'0 '+(-d)+'px'},{translate:'0 0'}], 220); }); lost.set(p, -d); go(p, [{height:(q.height-pad)+'px', minHeight:'0px', overflow:'clip'},{height:(n.height-pad)+'px', minHeight:'0px', overflow:'clip'}], 220); });
       // what stayed slides from where it was
       if (dockd) rems = rems.filter(function(x){ return !dockd.contains(x[1]); });
-      if (same){ var acc = new Map(), todo = []; S.m.forEach(function(q, e){ if (!e.isConnected || (dockd && dockd.contains(e))) return; var n = R(e), p = e.parentElement, a = null; while (p && !(a = acc.get(p))) p = p.parentElement; a = a || [0,0]; var dx = q.left-n.left-a[0], dy = q.top-n.top-a[1];
-          if ((Math.abs(dx) < 2.5 && Math.abs(dy) < 2.5) || !n.width || todo.length > 90 || (Math.abs(n.width-q.width) > 2 && Math.abs(q.right-n.right) < 2.5 && Math.abs(dy) < 2.5) || getComputedStyle(e).display === 'inline'){ acc.set(e, a); return; }
+      if (same){ var acc = new Map(), todo = []; S.m.forEach(function(q, e){ if (!e.isConnected || (dockd && dockd.contains(e)) || (side0 && side0.done && side0.el.contains(e))) return; var n = R(e), p = e.parentElement, a = null; while (p && !(a = acc.get(p))) p = p.parentElement; a = a || [0,0]; var dx = 0, dy = q.top-n.top-a[1];
+          if ((Math.abs(dx) < 2.5 && Math.abs(dy) < 2.5) || !n.width || todo.length > 90 || (Math.abs(n.width-q.width) > 2 &&  Math.abs(dy) < 2.5) || getComputedStyle(e).display === 'inline'){ acc.set(e, a); return; }
           acc.set(e, [a[0]+dx, a[1]+dy]); todo.push([e, dx, dy]); });
-        if (todo.length) at0 = null; todo.forEach(function(x){ go(x[0], [{translate:x[1]+'px '+x[2]+'px'},{translate:'0 0'}], 260); }); }
-      adds.slice(0, 40).forEach(function(n){ if (n.matches(ENTER) || n.matches('.shsl.blank,.dockbar') || (dockd && dockd.contains(n) && !n.matches('.dockbody')) || clear(0, n) || (n.getAnimations && n.getAnimations().some(function(a){ return !a.transitionProperty; }))) return; var q = R(n); if (!see(q) || q.width*q.height < 60) return; var flat = getComputedStyle(n).display === 'inline'; go(n, flat || q.height < 28 ? [{opacity:0},{opacity:1}] : [{opacity:0, translate: dir ? (dir*24)+'px 0' : '0 -8px'},{opacity:1, translate:'0 0'}], 220, OUT, rems.length ? 50 : 20); });
+        if (todo.length) at0 = null; todo.forEach(function(x){ go(x[0], [{translate:x[1]+'px '+x[2]+'px'},{translate:'0 0'}], 220); }); }
+      adds.slice(0, 40).forEach(function(n){ if (n.matches(ENTER) || n.matches('.shsl.blank,.dockbar') || (dockd && dockd.contains(n) && !n.matches('.dockbody')) || clear(0, n) || (n.getAnimations && n.getAnimations().some(function(a){ return !a.transitionProperty; }))) return; var q = R(n); if (!see(q) || q.width*q.height < 60) return; go(n, SOFT, SMS, 'ease-out'); });
       rems.sort(function(a, b){ var p = S.m.get(a[0]), q = S.m.get(b[0]); return q.width*q.height-p.width*p.height; }).slice(0, 14).forEach(function(x){ var n = x[0], q = S.m.get(n); if (q.width*q.height < 60 || !x[1].isConnected) return; if (/^(fscrim|mnx|mscrim2|tljscrim|trcatch)/.test(n.className) && !phone()) return;
         var qq = same ? q : {left:q.left, top:q.top+(S.y-window.scrollY), width:q.width, height:q.height}, p = x[1]; while (p && !lost.has(p) && !p.matches('.content')) p = p.parentElement; var l = p && lost.get(p);
-        if (n.matches(MENU)) ghost(n, qq, x[1], [{opacity:1, translate:'0 0'},{opacity:0, translate: phone() ? '0 32px' : '0 -8px'}], 130);
-        else if (l > 24 && q.height >= l*.7) ghost(n, qq, x[1], [{opacity:1, clipPath:'inset(0 0 0 0)'},{opacity:0, clipPath:'inset(0 0 '+l+'px 0)'}], 260, OUT);
-        else ghost(n, qq, x[1], [{opacity:1, translate:'0 0'},{opacity:0, translate: dir ? (-dir*24)+'px 0' : '0 0'}], 130); }); };
-    // the side column: what was open leaves the way it came, and what it covered comes back
-    var sideOut = function(){ var d = side0; if (!d || d.done || !d.el.isConnected) return; var now = !!d.el.querySelector('.hsale'); if (now === d.sale) return; d.done = true; var q = d.q, w = document.createElement('div'); w.className = d.el.className; w.style.cssText = 'overflow:hidden'; while (d.copy.firstChild) w.appendChild(d.copy.firstChild);
-      var g = ghost(w, q, d.el.parentElement, [{opacity:1, translate:'0 0'},{opacity:0, translate:(d.sale ? 48 : -48)+'px 0'}], 140); if (g) g.scrollTop = d.top; };
+        if (n.matches(MENU)) ghost(n, qq, x[1], [{opacity:1},{opacity:0}], 110);
+        else if (l > 24 && q.height >= l*.7) ghost(n, qq, x[1], [{opacity:1, clipPath:'inset(0 0 0 0)'},{opacity:0, clipPath:'inset(0 0 '+l+'px 0)'}], 220, OUT);
+        else if (!adds.length) ghost(n, qq, x[1], [{opacity:.6},{opacity:0}], 100); }); };
+    // the side column: opening, closing or changing what it shows is a switch
+    var sideKey = function(){ return (self.state.saleId||'')+'|'+(self.state.editId||''); }, sideAt = sideKey();
+    var sideSwap = function(){ var d = side0, k = sideKey(); if (k === sideAt) return; sideAt = k; if (!d || !d.el.isConnected) return; d.done = true; [].forEach.call(d.el.children, function(x){ if (x.offsetWidth) soften(x); }); };
     this._moCh = function(e){ if (e.type === 'keydown' ? e.key !== 'Escape' : !e.target.matches('select,input[type=date],input[type=checkbox],input[type=radio]')) return; if (!calm.matches) take(); };
     document.addEventListener('change', this._moCh, true); document.addEventListener('keydown', this._moCh, true);
     this._moCl = function(e){
@@ -537,13 +538,13 @@ export class Component extends DCLogic {
     // a page from the side menu builds up from larger pieces
     var PIECE = '.ssplit,.secdiv,.kpis,.phead,.hcard,.shophead,.pinbar,.mnrow,.dbx,.uidx,.uph,.st,.sti,.hday,.hcal,.srail,.card,.led,.tdc,.tdl,.dock,.empty';
     var keyOf = function(k){ return k.getAttribute('data-k') || (k.matches('.tdc') ? 'tdc' : k.matches('.tdl') ? 'tdl' : ''); };
-    var morph = function(kind, dir, up, soft){ soft = soft || kind === 'page' || kind === 'shop' || kind === 'cat' || self.state.page === 'stock'; // pages, shops and the stock page only fade, already in place
+    var morph = function(kind, dir, up, soft){ soft = true;
       settle(); var c = document.querySelector('.content'), box = c && c.parentElement; if (!c) return;
       var sn = snap && performance.now() - snap.t < 400 && snap.g ? snap : null; snap = null; dir = dir || 1;
       var fresh = (sn && sn.part ? [].slice.call(sn.part.sec.children, sn.part.at+1) : kind === 'shop' ? [].slice.call(c.querySelectorAll(':scope > .sell')) : region(c, kind)).filter(function(k){ return k.offsetWidth; });
       var H = window.innerHeight, seen = function(q){ return q.width && q.bottom > 0 && q.top < H; }, units = function(list){ var o = []; list.forEach(function(k){ var Q = kind === 'page' ? PIECE : UNIT, u = k.matches(Q) ? [k] : [].filter.call(k.querySelectorAll(Q), function(x){ var pq = x.parentElement.closest(Q); return !pq || !k.contains(pq); }); if (!u.length) u = [k]; u.forEach(function(x){ var q = R(x); if (seen(q)) o.push({el:x, q:q, k:keyOf(x)}); }); }); return o; };
       var mv = function(el, kf, ms, ease, delay){ var a = play(el, kf, ms, ease, delay); if (a) moving.push(a); return a; }, both = false, was = {}, news = units(fresh);
-      if (sn){
+      if (sn && !soft){
         var g = sn.g, rb = R(box); if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
         g.className += ' leaving'; g.inert = true; g.setAttribute('aria-hidden', 'true');
         g.style.cssText = 'position:absolute;margin:0;z-index:0;visibility:hidden;pointer-events:none;width:'+sn.r.width+'px;height:'+sn.r.height+'px;left:'+(sn.r.left-rb.left)+'px;top:'+(sn.r.top-rb.top)+'px';
@@ -554,7 +555,7 @@ export class Component extends DCLogic {
         if (!soft) olds.forEach(function(o){ var n = o.k && to[o.k]; if (n){ var dx = n.q.left+n.q.width/2-o.q.left-o.q.width/2, dy = n.q.top+n.q.height/2-o.q.top-o.q.height/2; if (Math.abs(dx)+Math.abs(dy) < 2) o.el.style.visibility = 'hidden'; else mv(o.el, [{translate:'0 0'},{translate:dx+'px '+dy+'px'}], 420); } });
       }
       // a frame that is the same in both views does not blink
-      if (soft){ fresh.forEach(function(k){ mv(k, [{opacity:0},{opacity:1}], 180, 'ease-out', sn ? 50 : 0); }); news = []; }
+      if (soft){ fresh.forEach(function(k){ mv(k, SOFT, SMS, 'ease-out'); }); news = []; }
       var frame = '.card,.shunit,.stkw,.shv'; if (!soft) fresh.forEach(function(k){ if (sn && !k.matches(frame) && !k.querySelector(frame)) mv(k, [{opacity:0},{opacity:1}], 200, 'ease-out', both ? 0 : 60); });
       news.sort(function(a, b){ return (a.q.top-b.q.top) || (a.q.left-b.q.left); }); var i = 0;
       news.forEach(function(n){ var o = n.k && was[n.k];
@@ -566,27 +567,19 @@ export class Component extends DCLogic {
     var tuck = function(h, hx){
       var el = h.el; if (!el.isConnected || !el.offsetHeight) return;
       if (el.matches('.shophead,.dock')){ // the student block folds away in the stationery shop and unfolds in the uniform shop
-        var nb = el.querySelector('.stuband'), H1 = el.offsetHeight; if (!nb === !h.band) return; var head = el.matches('.shophead');
-        if (head && Math.abs(H1-h.h) > 2) play(el, [{height:h.h+'px', overflow:'clip'},{height:H1+'px', overflow:'clip'}], 350);
-        h.tops.forEach(function(x){ if (!x.el.isConnected) return; var d = x.t - R(x.el).top; if (Math.abs(d) > 2) play(x.el, [{translate:'0 '+d+'px'},{translate:'0 0'}], 350); });
-        if (nb) play(nb, [{opacity:0},{opacity:1}], 200, 'ease-out', 60);
-        else { var gb = h.band.copy, par = head ? el : (el.querySelector('.dockbody') || el); gb.className += ' leaving'; gb.inert = true; gb.setAttribute('aria-hidden', 'true'); gb.removeAttribute('id'); gb.style.cssText = 'position:absolute;margin:0;pointer-events:none;box-sizing:border-box;left:'+h.band.l+'px;top:'+h.band.t+'px;width:'+h.band.w+'px;height:'+h.band.h+'px'; if (getComputedStyle(par).position === 'static') par.style.position = 'relative'; par.appendChild(gb); var gq = R(gb); gb.style.left = (h.band.l+h.band.q.left-gq.left)+'px'; gb.style.top = (h.band.t+h.band.q.top-gq.top)+'px';
-          gb.animate([{opacity:1},{opacity:0}], {duration:140, easing:'ease-out', fill:'forwards'}); setTimeout(function(){ if (gb.parentNode) gb.parentNode.removeChild(gb); }, 280); }
+        var nb = el.querySelector('.stuband'); if (nb && !h.band) soften(nb);
         return; }
       if (el.matches('.stkview')){ var tools = function(p){ return [].filter.call(p.children, function(k){ return !k.matches('.seg,.leaving'); }); }, A = tools(h.copy), B = tools(el); if ((A.length > 0) === (B.length > 0)) return;
-        B.forEach(function(k){ play(k, [{translate:'0 -40px', opacity:0},{translate:'0 0', opacity:1}], 350); });
+        B.forEach(function(k){ soften(k); });
         if (A.length){ var w = h.copy; w.className += ' leaving'; w.inert = true; w.setAttribute('aria-hidden', 'true'); w.style.cssText = 'position:absolute;inset:0;margin:0 !important;visibility:hidden;background:none;box-shadow:none;border-color:transparent;pointer-events:none;z-index:-1'; A.forEach(function(k){ k.style.visibility = 'visible'; }); el.appendChild(w);
-          w.animate([{translate:'0 0', opacity:1},{translate:'0 -40px', opacity:0}], {duration:350, easing:OUT, fill:'forwards'}); setTimeout(function(){ if (w.parentNode) w.parentNode.removeChild(w); }, 370); }
+          w.animate([{opacity:.45},{opacity:0}], {duration:110, easing:'ease-out', fill:'forwards'}); setTimeout(function(){ if (w.parentNode) w.parentNode.removeChild(w); }, 130); }
         return; }
       var now = el.offsetHeight, was = h.copy, a = was.querySelector('.rmt'), b = el.querySelector('.rmt'), same = a && b && a.textContent === b.textContent;
       if (same && Math.abs(now-h.h) < 2) return;
-      was.className += ' leaving'; was.setAttribute('aria-hidden', 'true'); was.inert = true; was.removeAttribute('id'); was.style.cssText = 'position:absolute;inset:0 0 auto 0;margin:0 !important;height:'+h.h+'px;border-color:transparent;background:none;box-shadow:none;pointer-events:none';
-      el.style.overflow = 'clip'; el.appendChild(was); var fold = Math.abs(now-h.h) >= 2, W = el.offsetWidth, ms = fold ? 350 : 400;
-      if (fold) play(el, [{height:h.h+'px'},{height:now+'px'}], ms);
-      var o = was.animate(fold ? [{translate:'0 0', opacity:1},{translate:'0 '+(now-h.h)+'px', opacity:0}] : [{translate:'0 0', opacity:1},{translate:'0 0', opacity:0, offset:.35},{translate:'0 0', opacity:0}], {duration:ms, easing:OUT, fill:'forwards'});
-      if (b) play(b, fold ? [{translate:'0 '+(h.h-now)+'px', opacity:0},{translate:'0 0', opacity:1}] : [{opacity:0},{opacity:0, offset:.12},{opacity:1, offset:.6},{opacity:1}], ms, 'linear');
-      setTimeout(function(){ if (was.parentNode) was.parentNode.removeChild(was); el.style.overflow = ''; }, ms+20); };
-    var chart = function(){ var g = document.querySelector('svg.area'); if (g) play(g, [{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}], 500, OUT); };
+      // the tab names swap with the light fade; only the card edge moves, to close or open the gap
+      if (Math.abs(now-h.h) >= 2){ el.style.overflow = 'clip'; play(el, [{height:h.h+'px'},{height:now+'px'}], 160); setTimeout(function(){ el.style.overflow = ''; }, 180); }
+      if (b) soften(b); };
+    var chart = function(){ var g = document.querySelector('svg.area'); if (g) soften(g); };
     // the highlight glides from the old choice to the new one and keeps its size: white pill, tab underline, side menu, category list
     var slide = function(from, to){
       var a = R(from), b = R(to); if (!a.width || !b.width) return;
@@ -604,14 +597,14 @@ export class Component extends DCLogic {
     var snapOn = null;
     var swap = false;
     var enter = function(el, busy){
-      if (el.matches('.mback')){ var sm = el.querySelector('.mscrim'), mp = el.querySelector('.mpanel'); if (sm && !swap) fade(sm, 200);
-        if (mp) play(mp, [{opacity:0, translate:'0 32px'},{opacity:1, translate:'0 0'}], 250); return; }
-      if (el.matches('.toast,.okt')){ play(el, [{opacity:0, translate:'0 16px'},{opacity:1, translate:'0 0'}], 250);
+      if (el.matches('.mback')){ var sm = el.querySelector('.mscrim'), mp = el.querySelector('.mpanel'); if (sm && !swap) fade(sm, 150);
+        if (mp) fade(mp, 150); return; }
+      if (el.matches('.toast,.okt')){ fade(el, 150);
         var ck = el.querySelector('.ck'), pt = ck && ck.querySelector('path,polyline'); if (ck) play(ck, [{scale:'.5'},{scale:'1'}], 300, BOUNCE);
         if (pt && pt.getTotalLength){ var L = Math.ceil(pt.getTotalLength())+1; play(pt, [{strokeDasharray:L, strokeDashoffset:L},{strokeDasharray:L, strokeDashoffset:0}], 300, OUT, 100); } return; }
-      if (el.matches(MENU)){ if (el.matches('.fpop') && phone()) play(el, [{opacity:0, translate:'0 32px'},{opacity:1, translate:'0 0'}], 250); else if (el.matches('.cpick')) fade(el, 150); else play(el, [{opacity:0, translate:'0 -10px'},{opacity:1, translate:'0 0'}], 150); return; }
+      if (el.matches(MENU)){ fade(el, 120); return; }
       if (busy) return;
-      if (el.matches('.hsale,.hcal,.tdc,.tdl')){ play(el, [{opacity:0, translate:(el.matches('.hsale') ? 48 : -48)+'px 0'},{opacity:1, translate:'0 0'}], 300, OUT, side0 ? 50 : 0); return; }
+      if (el.matches('.hsale,.hcal,.tdc,.tdl')){ return; }
       if (el.matches('.hdbody')){ var h = el.offsetHeight; if (h) play(el, [{height:'0px', paddingTop:'0px', paddingBottom:'0px', opacity:0, overflow:'clip'},{height:h+'px', opacity:1, overflow:'clip'}], 250); return; }
       if (el.matches('.crow')) play(el, [{opacity:0, backgroundColor:'color-mix(in srgb, var(--a) 14%, transparent)'},{opacity:1, backgroundColor:'transparent'}], 400, 'ease-out'); };
     // popups and messages leave more quickly than they arrive; what fades is a copy, the real one is already gone
@@ -621,8 +614,8 @@ export class Component extends DCLogic {
       [].forEach.call(B, function(x){ x.removeAttribute('id'); }); g.removeAttribute('id'); g.setAttribute('aria-hidden', 'true'); g.inert = true; g.className += ' leaving'; g.style.pointerEvents = 'none';
       document.body.appendChild(g); [].forEach.call(A, function(x, i){ if (sc.get(x) && B[i]) B[i].scrollTop = sc.get(x); });
       var mp = g.matches('.mback') && g.querySelector('.mpanel'), end = function(){ if (g.parentNode) g.parentNode.removeChild(g); self.lockCheck(); };
-      if (mp) play(mp, [{translate:'0 0'},{translate:'0 16px'}], 150);
-      var an = g.animate([{opacity:1},{opacity:0}], {duration:150, easing:'ease-out', fill:'forwards'}); an.onfinish = end; setTimeout(end, 300); };
+      
+      var an = g.animate([{opacity:1},{opacity:0}], {duration:120, easing:'ease-out', fill:'forwards'}); an.onfinish = end; setTimeout(end, 300); };
     var last = this.state.page, lastShop = this.state.stockShop, lastCal = this.state.hCalM, quiet = 0;
     this._mo = new MutationObserver(function(recs){
       var st = self.state, moved = st.page !== last, shop = st.page === 'stock' && st.stockShop !== lastShop, was = last, calWas = lastCal, cal = st.hCalM !== lastCal; last = st.page; lastShop = st.stockShop; lastCal = st.hCalM;
@@ -637,7 +630,7 @@ export class Component extends DCLogic {
         for (j = 0; j < m.removedNodes.length; j++){ var o = m.removedNodes[j]; if (o.nodeType === 1 && !o.isConnected && o.matches('.mback,.toast,.okt') && !o.classList.contains('leaving')) rem.push(o); } }
       var now = Date.now(), tab = on.filter(function(e){ return e.classList.contains('rm'); }).length > 0; if (moved || tab || shop || (snap && snap.g && snap.kind !== 'any' && on.length)) quiet = now + 450;
       var twin = function(e){ return off.filter(function(x){ return x.parentElement === e.parentElement || (e.matches('.nav') && x.matches('.nav')) || (e.matches('.uitem') && x.matches('.uitem')); })[0]; };
-      on.forEach(function(e){ var g = twin(e); if (g){ slide(g, e); if (e.matches('.rm,.stab')) dir = side(e, g); } });
+      on.forEach(function(e){ var g = twin(e); if (g && !(moved && e.matches('.uitem'))){ slide(g, e); if (e.matches('.rm,.stab')) dir = side(e, g); } });
       var sg = on.filter(function(e){ return e.matches('.segb'); })[0], so = sg && off.filter(function(x){ return x.parentElement === sg.parentElement; })[0], hs = snap && snap.kind;
       if (sg && so && !dir) dir = side(sg, so);
       var big = moved || tab || shop; if (moved){ var pair = {students:0, import:1, student:2};
@@ -647,14 +640,14 @@ export class Component extends DCLogic {
       else if (tab || shop) morph('tab', dir || (st.stockShop === 's' ? 1 : -1), false, shop);
       else if (hs === 'cat' && on.some(function(e){ return e.matches('.uitem'); })){ var ci = on.filter(function(e){ return e.matches('.uitem'); })[0], co = twin(ci); morph('cat', co && (co.compareDocumentPosition(ci) & 2) ? -1 : 1, true); big = true; }
       else if (sg && so && (hs === 'tab' || hs === 'part')){ morph(hs, dir); big = true; }
-      else if (sg && so && sg.closest('.dseg')){ chart(); [].forEach.call(document.querySelectorAll('.bitem'), function(k, n){ play(k, [{translate:(dir*20)+'px 0', opacity:0},{translate:'0 0', opacity:1}], 320, OUT, Math.min(n*30, 240)); }); }
-      else if (cal && st.page === 'history'){ var cg = document.querySelector('.hcalc'); if (cg) play(cg, [{opacity:0, translate:(String(st.hCalM) > String(calWas || '9999') ? 48 : -48)+'px 0'},{opacity:1, translate:'0 0'}], 300); }
+      else if (sg && so && sg.closest('.dseg')){ chart(); [].forEach.call(document.querySelectorAll('.bitem'), function(k, n){ soften(k); }); }
+      else if (cal && st.page === 'history'){ var cg = document.querySelector('.hcalc'); if (cg) soften(cg); }
       swap = add.some(function(e){ return e.matches('.mback'); }) && rem.some(function(e){ return e.matches('.mback'); });
       add.filter(function(e, k){ return add.indexOf(e) === k; }).forEach(function(e){ enter(e, now < quiet); });
       rem.forEach(function(e){ if (!(swap && e.matches('.mback'))) leave(e); });
-      if (!big && !swap){ sideOut(); auto(recs, dir); } else if (moved && /^sell/.test(st.page) && /^sell/.test(was)) auto(recs, 0, '.dock'); else if (big && at0 && recs.some(function(m){ return m.type === 'childList'; })) at0 = null;
+      if (!big && !swap){ sideSwap(); auto(recs, dir); } else if (big && at0 && recs.some(function(m){ return m.type === 'childList'; })) at0 = null;
       if (now >= quiet) nums.slice(0, 24).forEach(function(e){ if (!e.isConnected) return; play(e, [{opacity:.2, filter:'blur(2px)'},{opacity:1, filter:'blur(0)'}], 200, 'ease-out');
-        var sl = e.closest('.shsl'), ar = sl && sl.querySelector('.shart'); if (ar) play(ar, [{translate:'0 -8px'},{translate:'0 0'}], 350, BOUNCE); });
+        });
     });
     this._mo.observe(document.body, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['class'], attributeOldValue:true});
   }
