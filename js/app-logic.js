@@ -127,7 +127,7 @@ function foldKind(p){
 }
 
 function bn(v){ v = String(v == null ? '' : v); var u = v.charAt(0) === '฿'; return {n: u ? v.slice(1) : v, u: u}; }
-function itemLabel(id){ var p = PMAP[id]; return p.size ? p.name+' #'+p.size : p.name; }
+function itemLabel(id){ var p = PMAP[id]; if (!p) return String(id); return p.size ? p.name+' #'+p.size : p.name; }
 
 var BASE_NAMES = DATA.names;
 var R1 = DATA.rosters[DATA.rosters.length - 1] || {id:"r0", term:"", eff:DATA.today, classes:{}};
@@ -241,7 +241,11 @@ var DEVICE_ME = DATA.me;
 var SAMPLE_DEVICES = DATA.devices;
 var BILLW = [11,6,11,12,24,7,40,10,9,9,12,14], ROWW = [11,6,11,12,24,7,24,6,7,7,10,12,8];
 function saleTotal(s){ return s.items.reduce(function(a,i){ return a+i.qty*i.price; },0); }
-function itemsText(s){ return s.items.map(function(i){ return itemLabel(i.pid)+' ×'+i.qty; }).join(', '); }
+function itemsText(s){ return s.items.map(function(i){ return (i.vn || itemLabel(i.pid))+' ×'+i.qty; }).join(', '); }
+// Vault sales are kept on the Vault items; here they are read as sales (one per save) so the history can list them. They never join the shop totals.
+function vaultSales(subs){ var by = {}, out = []; (subs||[]).forEach(function(x){ (x.sales||[]).forEach(function(v){ var k = String(v.id||'').slice(0, 9)+'|'+v.date+'|'+(v.at||'')+'|'+(v.by||'')+'|'+(v.pay||'');
+  var o = by[k]; if (!o){ o = by[k] = {id:'vault:'+String(v.id||k).slice(0, 9), shop:'v', date:v.date, time:v.at||'', code:'', items:[], transfer:0, transferTime:'', seller:v.by||'', tempName:''}; out.push(o); }
+  o.items.push({pid:x.id, vn:x.name, qty:v.n, price:v.price}); if (v.pay === 'transfer') o.transfer += v.n*v.price; }); }); return out; }
 
 export class Component extends DCLogic {
   takeInstead(wanted, got){
@@ -291,10 +295,10 @@ export class Component extends DCLogic {
   // sales list -> {bills, rows} for Excel (history export, daily report, backup)
   salesBook(list){ var self = this, st = this.state, rows = [], bills = [];
         (list||[]).forEach(function(x){ var tot = saleTotal(x), cl = x.code ? (self.classFor(x.code, x.date) || '') : '', nm = x.code ? (st.names[x.code] || x.tempName || '') : '';
-          var base = {'วันที่': x.date, 'เวลา': x.time || '', 'ร้าน': x.shop === 'u' ? 'เครื่องแบบ' : 'เครื่องเขียน', 'รหัสนักเรียน': x.code || '', 'ชื่อ': nm, 'ชั้น': cl};
+          var base = {'วันที่': x.date, 'เวลา': x.time || '', 'ร้าน': x.shop === 'u' ? 'เครื่องแบบ' : x.shop === 'v' ? 'Vault' : 'เครื่องเขียน', 'รหัสนักเรียน': x.code || '', 'ชื่อ': nm, 'ชั้น': cl};
           bills.push(Object.assign({}, base, {'รายการ': itemsText(x), 'รวม (บาท)': tot, 'เงินสด': x.voided ? 0 : tot - (x.transfer||0), 'โอน': x.voided ? 0 : (x.transfer||0), 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : (x.backdated ? 'บันทึกย้อนหลัง' : '')}));
           x.items.forEach(function(it){ var p = PMAP[it.pid] || {};
-            rows.push(Object.assign({}, base, {'สินค้า': p.name || it.pid, 'ขนาด': p.size || '', 'จำนวน': it.qty, 'ราคา': it.price, 'รวม (บาท)': it.qty*it.price, 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : ''})); }); });
+            rows.push(Object.assign({}, base, {'สินค้า': p.name || it.vn || it.pid, 'ขนาด': p.size || '', 'จำนวน': it.qty, 'ราคา': it.price, 'รวม (บาท)': it.qty*it.price, 'ผู้ขาย': x.seller || '', 'สถานะ': x.voided ? 'ยกเลิก' : ''})); }); });
     return {bills:bills, rows:rows}; }
   openItemFromWait(pid){ this.setState({waitOpen:false, waitHi:null, editId:pid}); }
   openWaitFor(pid){ var self = this; this.setState({editId:null, waitOpen:true, waitHi:pid});
@@ -348,6 +352,7 @@ export class Component extends DCLogic {
     };
   }
   componentDidMount(){
+    this.motion();
     var selfL = this; window.addEventListener('resize', function(){ selfL.lockCheck(); var bw = (window.innerWidth >= 1800 ? 3 : window.innerWidth >= 1700 ? 2 : window.innerWidth >= 1400 ? 1 : 0); if (bw !== (selfL.state.bigW||0)) selfL.setState({bigW:bw}); });
     window.addEventListener('shopfolder', function(){ selfL.setState({fldTick:Date.now()}); });
     document.addEventListener('focusin', function(e){ var t = e.target; if (t && t.tagName === 'INPUT' && t.type === 'number'){ setTimeout(function(){ try { t.select(); } catch(x){} }, 0); } });
@@ -431,6 +436,7 @@ export class Component extends DCLogic {
     document.addEventListener('touchend', this._onSwE); document.addEventListener('touchcancel', this._onSwE);
   }
   componentWillUnmount(){
+    if (this._mo) this._mo.disconnect(); if (this._moCl) document.removeEventListener('click', this._moCl, true); document.removeEventListener('change', this._moCh, true); document.removeEventListener('keydown', this._moCh, true); if (this._moSc) document.removeEventListener('scroll', this._moSc, true);
     document.removeEventListener('touchstart', this._onTS); document.removeEventListener('touchmove', this._onTM); document.removeEventListener('touchend', this._onTE); document.removeEventListener('touchcancel', this._onTE); document.removeEventListener('keydown', this._onKey); document.removeEventListener('touchstart', this._onSwS); document.removeEventListener('touchmove', this._onSwM); document.removeEventListener('touchend', this._onSwE); document.removeEventListener('touchcancel', this._onSwE);
     window.removeEventListener('scroll', this._onScroll);
     document.removeEventListener('scroll', this._onPanelScroll, true);
@@ -440,6 +446,218 @@ export class Component extends DCLogic {
     if (s.waitOpen && s.waitShop && s.waitShop !== 'all') th = s.waitShop;
     if (s.expOpen){ var es = s.expShop || s.stockShop || 'u'; th = es === 'both' ? 'app' : es; }
     if (document.documentElement.getAttribute('data-theme') !== th) document.documentElement.setAttribute('data-theme', th); }
+  // Motion layer: watches what appears, leaves or changes and plays a short transition. Nothing waits for it, and it is off when the device asks for less motion.
+  motion(){
+    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined' || !document.body || !document.body.animate || !window.matchMedia) return;
+    var self = this, calm = window.matchMedia('(prefers-reduced-motion: reduce)'), OUT = 'cubic-bezier(.22,1,.36,1)', BOUNCE = 'cubic-bezier(.34,1.36,.64,1)';
+    var phone = function(){ return window.innerWidth <= 760; };
+    var play = function(el, kf, ms, ease, delay){ try { return el.animate(kf, {duration:ms, easing:ease||OUT, delay:delay||0, fill: delay ? 'backwards' : 'none'}); } catch(e){ return null; } };
+    var fade = function(el, ms){ play(el, [{opacity:0},{opacity:1}], ms||200, 'ease-out'); };
+    var K = 1, R = function(el){ var q = el.getBoundingClientRect(); return K === 1 ? q : {left:q.left/K, top:q.top/K, right:q.right/K, bottom:q.bottom/K, width:q.width/K, height:q.height/K}; };
+    var MENU = '.mselmenu,.tljpop,.mnu,.fpop,.npop,.cbpop,.bdpop,.trpop,.zpop,.lpop', ENTER = '.mback,.toast,.okt,.hsale,.hcal,.tdc,.tdl,.hdbody,.crow,'+MENU, REUSE = /(^| )(crow|hsale|hcal|tdc|tdl|hdbody)( |$)/;
+    var NUM = '.dock b,.tamt,.money b,.dside b,.dbig,.damt,.hcals b,.qk3 b,.tdk b,.shtg .l2,.shtg b,.crow .qty span,.crow .csub';
+    var sc = new WeakMap(); this._moSc = function(e){ var t = e.target; if (t && t.nodeType === 1 && t.closest('.mback')) sc.set(t, t.scrollTop); }; document.addEventListener('scroll', this._moSc, true);
+    // Switching views: the old one steps back first, then the new one builds up.
+    // The app redraws in place, so a copy of the old view is taken at the click and that copy is what leaves.
+    var HEAD = '.phead,.pinbar:not(.stuq),.hcard,.shophead', KEEP = '.money,.dside,.dlat', snap = null, shell = null, moving = [];
+    var MENUORD = ['dash','sellU','sellS','history','stock','students','import','student','help','settings'];
+    var side = function(to, from){ var ks = [].slice.call(to.parentElement.children); return ks.indexOf(to) > ks.indexOf(from) ? 1 : -1; };
+    var region = function(c, kind){ return [].filter.call(c.children, function(k){ return kind === 'page' || (!k.matches(HEAD) && !(kind === 'dash' && k.matches(KEEP))); }); };
+
+    // Everything else that opens, closes or moves: where each piece stood is noted at the click. After the redraw, what is gone
+    // fades from where it was, what is new fades in, a box that grew or shrank does so smoothly, and the rest slides to its new place.
+    var at0 = null, autos = [], old0 = new Map(), SIDE = '.hside,.stks', side0 = null;
+    var see = function(q){ return q.width > 0 && q.height > 0 && q.bottom > 0 && q.top < window.innerHeight/K; };
+    var take = function(){ var M = new Map(), A = document.body.getElementsByTagName('*'), i, e; at0 = null;
+      for (i = 0; i < A.length; i++){ e = A[i]; if (e.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue; if (e.classList.contains('leaving')){ i += e.getElementsByTagName('*').length; continue; } var q = R(e); if (see(q)) M.set(e, q); }
+      var sd = document.querySelector(SIDE), sq = sd && M.get(sd); side0 = sq && window.innerWidth >= 1700 ? {el:sd, q:sq, copy:sd.cloneNode(true), top:sd.scrollTop, sale:!!sd.querySelector('.hsale')} : null; at0 = {t:performance.now(), y:window.scrollY, m:M}; };
+    // a fading copy sits in its own layer, inside empty stand-ins of its parents so it keeps its look; the page itself is not touched
+    var ghost = function(n, q, parent, kf, ms, ease){ var g = n.cloneNode(true), A = n.querySelectorAll('input,select,textarea'), B = g.querySelectorAll('input,select,textarea'), z = 0, inner = null, top = null, x, i;
+      for (i = 0; i < A.length; i++) if (B[i] && A[i].type !== 'file') B[i].value = A[i].value;
+      [].forEach.call(g.querySelectorAll('[id]'), function(k){ k.removeAttribute('id'); }); g.removeAttribute('id');
+      for (x = parent; x && x !== document.body; x = x.parentElement){ var s = x.cloneNode(false); s.removeAttribute('id'); if (old0.has(x)) s.className = old0.get(x); s.style.setProperty('display', 'contents', 'important'); z = Math.max(z, parseInt(getComputedStyle(x).zIndex, 10)||0); if (top) s.appendChild(top); else inner = s; top = s; }
+      if (!top) return null; top.classList.add('leaving'); top.inert = true; top.setAttribute('aria-hidden', 'true'); inner.appendChild(g);
+      z = Math.max(z, parseInt(getComputedStyle(n).zIndex, 10)||0); g.style.cssText += ';position:absolute!important;inset:auto;left:0;top:0;margin:0;box-sizing:border-box;max-width:none;max-height:none;pointer-events:none;transform:none;transition:none;z-index:'+z+';width:'+q.width+'px;height:'+q.height+'px';
+      document.body.appendChild(top); var r = R(g); g.style.left = (q.left-r.left)+'px'; g.style.top = (q.top-r.top)+'px';
+      var end = function(){ if (top.parentNode) top.parentNode.removeChild(top); }, an = g.animate(kf, {duration:ms, easing:ease||'ease-out', fill:'forwards'}); an.onfinish = end; setTimeout(end, ms+120); return g; };
+    var clear = function(q, el){ var c = getComputedStyle(el); return !el.textContent.trim() && !el.querySelector('svg,img,input,.ico') && c.backgroundColor === 'rgba(0, 0, 0, 0)' && c.backgroundImage === 'none'; };
+    var auto = function(recs, dir, only){ var S = at0; if (!S) return; if (performance.now() - S.t > 500){ at0 = null; return; }
+      autos.forEach(function(a){ try { a.cancel(); } catch(e){} }); autos = [];
+      var go = function(el, kf, ms, ease, delay){ var a = play(el, kf, ms, ease, delay); if (a) autos.push(a); }, adds = [], rems = [], parents = [], same = window.scrollY === S.y;
+      recs.forEach(function(m){ var t = m.target; if (m.type !== 'childList' || t === document.body || t.namespaceURI !== 'http://www.w3.org/1999/xhtml' || t.closest('.leaving') || !t.isConnected || (only && !t.closest(only)) || (side0 && side0.done && side0.el.contains(t))) return; var hit = false;
+        [].forEach.call(m.addedNodes, function(n){ if (n.nodeType !== 1 || !n.isConnected || S.m.has(n) || n.classList.contains('leaving') || n.namespaceURI !== t.namespaceURI) return; hit = true; adds.push(n); });
+        [].forEach.call(m.removedNodes, function(n){ if (n.nodeType !== 1 || n.isConnected || !S.m.has(n)) return; hit = true; if (!n.matches('.mback,.toast,.okt,i')) rems.push([n, t]); });
+        if (hit){ var p = t; while (p && getComputedStyle(p).display === 'contents') p = p.parentElement; if (p && parents.indexOf(p) < 0) parents.push(p); } });
+      if (adds.length || rems.length) at0 = null;
+      adds = adds.filter(function(n){ return !adds.some(function(o){ return o !== n && o.contains(n); }); }); rems = rems.filter(function(x){ return !rems.some(function(o){ return o[0] !== x[0] && o[0].contains(x[0]); }); });
+      // boxes grow and shrink, innermost first
+      var dockd = [].filter.call(document.querySelectorAll('.dock'), function(k){ var q = S.m.get(k); return q && !k.closest('.leaving') && Math.abs(R(k).height-q.height) > 2; })[0]; var deep = function(e){ var d = 0; while ((e = e.parentElement)) d++; return d; }, lost = new Map();
+      parents.slice().forEach(function(p){ var up = p.parentElement, k = 0; while (up && k++ < 3 && !up.matches('.content,.main,.app,.mback,body')){ if (parents.indexOf(up) < 0) parents.push(up); up = up.parentElement; } });
+      parents.sort(function(a, b){ return deep(b)-deep(a); }).forEach(function(p){ var q = S.m.get(p); if (!q || (dockd && p !== dockd && dockd.contains(p)) || p.matches('.content,.main,.app,.mback,.split,.smain,body,html,tr,tbody,table')) return; var c = getComputedStyle(p); if (c.display.indexOf('inline') === 0) return; var n = R(p), d = n.height-q.height; if (Math.abs(d) < 3 || Math.abs(n.width-q.width) > 3) return;
+        var pad = c.boxSizing === 'border-box' ? 0 : n.height-parseFloat(c.height); if (p.matches('.dock')) [].forEach.call(p.children, function(k){ go(k, [{translate:'0 '+(-d)+'px'},{translate:'0 0'}], 260); }); lost.set(p, -d); go(p, [{height:(q.height-pad)+'px', minHeight:'0px', overflow:'clip'},{height:(n.height-pad)+'px', minHeight:'0px', overflow:'clip'}], 260); });
+      // what stayed slides from where it was
+      if (dockd) rems = rems.filter(function(x){ return !dockd.contains(x[1]); });
+      if (same){ var acc = new Map(), todo = []; S.m.forEach(function(q, e){ if (!e.isConnected || (dockd && dockd.contains(e))) return; var n = R(e), p = e.parentElement, a = null; while (p && !(a = acc.get(p))) p = p.parentElement; a = a || [0,0]; var dx = q.left-n.left-a[0], dy = q.top-n.top-a[1];
+          if ((Math.abs(dx) < 2.5 && Math.abs(dy) < 2.5) || !n.width || todo.length > 90 || (Math.abs(n.width-q.width) > 2 && Math.abs(q.right-n.right) < 2.5 && Math.abs(dy) < 2.5) || getComputedStyle(e).display === 'inline'){ acc.set(e, a); return; }
+          acc.set(e, [a[0]+dx, a[1]+dy]); todo.push([e, dx, dy]); });
+        if (todo.length) at0 = null; todo.forEach(function(x){ go(x[0], [{translate:x[1]+'px '+x[2]+'px'},{translate:'0 0'}], 260); }); }
+      adds.slice(0, 40).forEach(function(n){ if (n.matches(ENTER) || n.matches('.shsl.blank,.dockbar') || (dockd && dockd.contains(n) && !n.matches('.dockbody')) || clear(0, n) || (n.getAnimations && n.getAnimations().some(function(a){ return !a.transitionProperty; }))) return; var q = R(n); if (!see(q) || q.width*q.height < 60) return; var flat = getComputedStyle(n).display === 'inline'; go(n, flat || q.height < 28 ? [{opacity:0},{opacity:1}] : [{opacity:0, translate: dir ? (dir*24)+'px 0' : '0 -8px'},{opacity:1, translate:'0 0'}], 220, OUT, rems.length ? 50 : 20); });
+      rems.sort(function(a, b){ var p = S.m.get(a[0]), q = S.m.get(b[0]); return q.width*q.height-p.width*p.height; }).slice(0, 14).forEach(function(x){ var n = x[0], q = S.m.get(n); if (q.width*q.height < 60 || !x[1].isConnected) return; if (/^(fscrim|mnx|mscrim2|tljscrim|trcatch)/.test(n.className) && !phone()) return;
+        var qq = same ? q : {left:q.left, top:q.top+(S.y-window.scrollY), width:q.width, height:q.height}, p = x[1]; while (p && !lost.has(p) && !p.matches('.content')) p = p.parentElement; var l = p && lost.get(p);
+        if (n.matches(MENU)) ghost(n, qq, x[1], [{opacity:1, translate:'0 0'},{opacity:0, translate: phone() ? '0 32px' : '0 -8px'}], 130);
+        else if (l > 24 && q.height >= l*.7) ghost(n, qq, x[1], [{opacity:1, clipPath:'inset(0 0 0 0)'},{opacity:0, clipPath:'inset(0 0 '+l+'px 0)'}], 260, OUT);
+        else ghost(n, qq, x[1], [{opacity:1, translate:'0 0'},{opacity:0, translate: dir ? (-dir*24)+'px 0' : '0 0'}], 130); }); };
+    // the side column: what was open leaves the way it came, and what it covered comes back
+    var sideOut = function(){ var d = side0; if (!d || d.done || !d.el.isConnected) return; var now = !!d.el.querySelector('.hsale'); if (now === d.sale) return; d.done = true; var q = d.q, w = document.createElement('div'); w.className = d.el.className; w.style.cssText = 'overflow:hidden'; while (d.copy.firstChild) w.appendChild(d.copy.firstChild);
+      var g = ghost(w, q, d.el.parentElement, [{opacity:1, translate:'0 0'},{opacity:0, translate:(d.sale ? 48 : -48)+'px 0'}], 140); if (g) g.scrollTop = d.top; };
+    this._moCh = function(e){ if (e.type === 'keydown' ? e.key !== 'Escape' : !e.target.matches('select,input[type=date],input[type=checkbox],input[type=radio]')) return; if (!calm.matches) take(); };
+    document.addEventListener('change', this._moCh, true); document.addEventListener('keydown', this._moCh, true);
+    this._moCl = function(e){
+      snap = null; at0 = null; old0 = new Map(); if (calm.matches || !e.target.closest || e.target.closest('.leaving')) return; var c0 = document.querySelector('.content'), sc0 = c0 && c0.offsetWidth ? c0.getBoundingClientRect().width/c0.offsetWidth : 1; K = Math.abs(sc0-1) < .01 ? 1 : sc0;
+      var cartTap = e.target.closest('.st,.sti,.qty,.shit'); if (!(cartTap && phone())) take(); if (calm.matches) return; var n0 = document.querySelector('.nav.on'); snapOn = n0 ? {el:n0, bg:getComputedStyle(n0).backgroundColor} : null;
+      var b = e.target.closest && e.target.closest('.nav,.dshop,.dlr,.arw,.rm,.stab,.segb,.uitem'), c = document.querySelector('.content'); if (!c) return;
+      if (!b && (cartTap || !e.target.closest('button,a,[role=button]'))) return;
+      if (b && b.matches('.uitem') && phone()) return;
+      var kind = !b ? 'any' : b.matches('.uitem') ? 'cat' : b.matches('.nav,.dshop,.dlr,.arw') ? 'page' : b.matches('.rm,.stab') ? 'tab' : (b.closest('.mback,.dock,.fpop') || !b.closest('.content')) ? 'form' : b.closest('.stkview') ? 'tab' : b.closest('.dseg') ? 'dash' : 'part'; if (kind === 'dash') return;
+      var t = performance.now();
+      if (kind === 'form'){ var pn = b.closest('.mpanel,.dock'); if (pn) snap = {kind:kind, t:t, el:pn, h:pn.offsetHeight}; return; }
+      var g = c.cloneNode(true), rc = R(c), old = [], part = null, clip = null;
+      if (kind === 'part' || kind === 'cat'){ var row = kind === 'cat' ? b.closest('.uidx') : b.closest('.seg'), sec = kind === 'cat' ? row.parentElement : (row.closest('section,.card') || c); while (row.parentElement && row.parentElement !== sec) row = row.parentElement;
+        var path = [], x = sec; while (x !== c){ path.unshift([].indexOf.call(x.parentElement.children, x)); x = x.parentElement; } var gs = path.reduce(function(n, i){ return n.children[i]; }, g), at = [].indexOf.call(sec.children, row);
+        old = [].slice.call(gs.children, at+1); part = {sec:sec, at:at}; clip = R(sec); }
+      else old = region(g, 'page');
+      [].forEach.call(g.querySelectorAll('.leaving'), function(q){ q.parentNode.removeChild(q); });
+      var dk = c.querySelector('.dock'), gd = g.querySelector('.dock'); if (dk && gd && getComputedStyle(dk).position === 'fixed' && dk.offsetWidth > c.offsetWidth * .6) gd.parentNode.removeChild(gd);
+      snap = {kind:kind, t:t, g:g, old:old, part:part, clip:clip, r:rc, y:window.scrollY, heads:[].filter.call(c.children, function(k){ return k.matches('.stkp,.stkview,.shophead,.dock'); }).map(function(k){ var sb = k.querySelector('.stuband'); return {el:k, h:k.offsetHeight, copy:k.cloneNode(true), band: sb && {copy:sb.cloneNode(true), q:R(sb), l:sb.offsetLeft, t:sb.offsetTop, w:sb.offsetWidth, h:sb.offsetHeight}, tops:[].map.call(k.querySelectorAll('.rhead,.dockrows'), function(x){ return {el:x, t:R(x).top}; })}; })}; };
+    document.addEventListener('click', this._moCl, true);
+    var settle = function(){ moving.forEach(function(a){ try { a.cancel(); } catch(e){} }); moving = []; if (shell && shell.parentNode){ shell.parentNode.style.overflow = ''; shell.parentNode.removeChild(shell); } shell = null; };
+    // Tabs and toggles: the page stays. What is in both views travels to its new place, the rest of the old view fades,
+    // and the new pieces arrive one after another from the top left.
+    var UNIT = '.uitem,.st,.sti,.uph,.shsl:not(.blank),.shgl,.lc,.lnm,.lh,.tlrow,.shcr,.tdc,.tdl,.dgrp > *,.empty';
+    // a page from the side menu builds up from larger pieces
+    var PIECE = '.ssplit,.secdiv,.kpis,.phead,.hcard,.shophead,.pinbar,.mnrow,.dbx,.uidx,.uph,.st,.sti,.hday,.hcal,.srail,.card,.led,.tdc,.tdl,.dock,.empty';
+    var keyOf = function(k){ return k.getAttribute('data-k') || (k.matches('.tdc') ? 'tdc' : k.matches('.tdl') ? 'tdl' : ''); };
+    var morph = function(kind, dir, up, soft){ soft = soft || kind === 'page' || kind === 'shop' || kind === 'cat' || self.state.page === 'stock'; // pages, shops and the stock page only fade, already in place
+      settle(); var c = document.querySelector('.content'), box = c && c.parentElement; if (!c) return;
+      var sn = snap && performance.now() - snap.t < 400 && snap.g ? snap : null; snap = null; dir = dir || 1;
+      var fresh = (sn && sn.part ? [].slice.call(sn.part.sec.children, sn.part.at+1) : kind === 'shop' ? [].slice.call(c.querySelectorAll(':scope > .sell')) : region(c, kind)).filter(function(k){ return k.offsetWidth; });
+      var H = window.innerHeight, seen = function(q){ return q.width && q.bottom > 0 && q.top < H; }, units = function(list){ var o = []; list.forEach(function(k){ var Q = kind === 'page' ? PIECE : UNIT, u = k.matches(Q) ? [k] : [].filter.call(k.querySelectorAll(Q), function(x){ var pq = x.parentElement.closest(Q); return !pq || !k.contains(pq); }); if (!u.length) u = [k]; u.forEach(function(x){ var q = R(x); if (seen(q)) o.push({el:x, q:q, k:keyOf(x)}); }); }); return o; };
+      var mv = function(el, kf, ms, ease, delay){ var a = play(el, kf, ms, ease, delay); if (a) moving.push(a); return a; }, both = false, was = {}, news = units(fresh);
+      if (sn){
+        var g = sn.g, rb = R(box); if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+        g.className += ' leaving'; g.inert = true; g.setAttribute('aria-hidden', 'true');
+        g.style.cssText = 'position:absolute;margin:0;z-index:0;visibility:hidden;pointer-events:none;width:'+sn.r.width+'px;height:'+sn.r.height+'px;left:'+(sn.r.left-rb.left)+'px;top:'+(sn.r.top-rb.top)+'px';
+        box.appendChild(g); shell = g; box.style.overflow = 'clip'; var dk = c.querySelector('.dock'); if (dk && getComputedStyle(dk).position === 'fixed' && dk.offsetWidth > sn.r.width * .6){ var over = R(g).bottom - R(dk).top; if (over > 0) g.style.clipPath = 'inset(0 0 '+over+'px 0)'; }
+        if (window.scrollY < sn.y) g.style.top = (parseFloat(g.style.top) - (sn.y - window.scrollY))+'px'; if (!sn.part) sn.old = region(g, kind).filter(function(k){ return kind !== 'shop' || k.matches('.sell'); }); var olds = units(sn.old); olds.forEach(function(o){ if (o.k) was[o.k] = o; });
+        var to = {}; news.forEach(function(n){ if (n.k) to[n.k] = n; }); both = olds.some(function(o){ return o.k && !/^td/.test(o.k) && to[o.k]; });
+        sn.old.forEach(function(k){ k.style.visibility = 'visible'; moving.push(k.animate([{opacity:1},{opacity:0}], {duration: soft ? 110 : both ? 180 : 150, easing:'ease-out', fill:'forwards'})); });
+        if (!soft) olds.forEach(function(o){ var n = o.k && to[o.k]; if (n){ var dx = n.q.left+n.q.width/2-o.q.left-o.q.width/2, dy = n.q.top+n.q.height/2-o.q.top-o.q.height/2; if (Math.abs(dx)+Math.abs(dy) < 2) o.el.style.visibility = 'hidden'; else mv(o.el, [{translate:'0 0'},{translate:dx+'px '+dy+'px'}], 420); } });
+      }
+      // a frame that is the same in both views does not blink
+      if (soft){ fresh.forEach(function(k){ mv(k, [{opacity:0},{opacity:1}], 180, 'ease-out', sn ? 50 : 0); }); news = []; }
+      var frame = '.card,.shunit,.stkw,.shv'; if (!soft) fresh.forEach(function(k){ if (sn && !k.matches(frame) && !k.querySelector(frame)) mv(k, [{opacity:0},{opacity:1}], 200, 'ease-out', both ? 0 : 60); });
+      news.sort(function(a, b){ return (a.q.top-b.q.top) || (a.q.left-b.q.left); }); var i = 0;
+      news.forEach(function(n){ var o = n.k && was[n.k];
+        if (o){ var dx = o.q.left+o.q.width/2-n.q.left-n.q.width/2, dy = o.q.top+o.q.height/2-n.q.top-n.q.height/2; if (Math.abs(dx)+Math.abs(dy) >= 2) mv(n.el, [{translate:dx+'px '+dy+'px', opacity:0},{opacity:1, offset:.45},{translate:'0 0', opacity:1}], 420, OUT, Math.min(i++ * 5, 120)); }
+        else mv(n.el, [{translate: up ? '0 '+(dir*16)+'px' : (dir*20)+'px 0', opacity:0},{translate:'0 0', opacity:1}], 320, OUT, n.el.matches('.phead,.hcard,.shophead,.pinbar') ? (sn ? 100 : 0) : (both || !sn ? 50 : 70) + Math.min(i++ * (kind === 'page' ? 20 : 9), 180)); });
+      if (sn) sn.heads.forEach(function(h){ tuck(h, dir); });
+      var mine = shell; if (mine) setTimeout(function(){ if (shell === mine){ settle(); box.style.overflow = ''; } }, 760); };
+    // what the new view has no use for folds up into the header; what it needs unfolds from there
+    var tuck = function(h, hx){
+      var el = h.el; if (!el.isConnected || !el.offsetHeight) return;
+      if (el.matches('.shophead,.dock')){ // the student block folds away in the stationery shop and unfolds in the uniform shop
+        var nb = el.querySelector('.stuband'), H1 = el.offsetHeight; if (!nb === !h.band) return; var head = el.matches('.shophead');
+        if (head && Math.abs(H1-h.h) > 2) play(el, [{height:h.h+'px', overflow:'clip'},{height:H1+'px', overflow:'clip'}], 350);
+        h.tops.forEach(function(x){ if (!x.el.isConnected) return; var d = x.t - R(x.el).top; if (Math.abs(d) > 2) play(x.el, [{translate:'0 '+d+'px'},{translate:'0 0'}], 350); });
+        if (nb) play(nb, [{opacity:0},{opacity:1}], 200, 'ease-out', 60);
+        else { var gb = h.band.copy, par = head ? el : (el.querySelector('.dockbody') || el); gb.className += ' leaving'; gb.inert = true; gb.setAttribute('aria-hidden', 'true'); gb.removeAttribute('id'); gb.style.cssText = 'position:absolute;margin:0;pointer-events:none;box-sizing:border-box;left:'+h.band.l+'px;top:'+h.band.t+'px;width:'+h.band.w+'px;height:'+h.band.h+'px'; if (getComputedStyle(par).position === 'static') par.style.position = 'relative'; par.appendChild(gb); var gq = R(gb); gb.style.left = (h.band.l+h.band.q.left-gq.left)+'px'; gb.style.top = (h.band.t+h.band.q.top-gq.top)+'px';
+          gb.animate([{opacity:1},{opacity:0}], {duration:140, easing:'ease-out', fill:'forwards'}); setTimeout(function(){ if (gb.parentNode) gb.parentNode.removeChild(gb); }, 280); }
+        return; }
+      if (el.matches('.stkview')){ var tools = function(p){ return [].filter.call(p.children, function(k){ return !k.matches('.seg,.leaving'); }); }, A = tools(h.copy), B = tools(el); if ((A.length > 0) === (B.length > 0)) return;
+        B.forEach(function(k){ play(k, [{translate:'0 -40px', opacity:0},{translate:'0 0', opacity:1}], 350); });
+        if (A.length){ var w = h.copy; w.className += ' leaving'; w.inert = true; w.setAttribute('aria-hidden', 'true'); w.style.cssText = 'position:absolute;inset:0;margin:0 !important;visibility:hidden;background:none;box-shadow:none;border-color:transparent;pointer-events:none;z-index:-1'; A.forEach(function(k){ k.style.visibility = 'visible'; }); el.appendChild(w);
+          w.animate([{translate:'0 0', opacity:1},{translate:'0 -40px', opacity:0}], {duration:350, easing:OUT, fill:'forwards'}); setTimeout(function(){ if (w.parentNode) w.parentNode.removeChild(w); }, 370); }
+        return; }
+      var now = el.offsetHeight, was = h.copy, a = was.querySelector('.rmt'), b = el.querySelector('.rmt'), same = a && b && a.textContent === b.textContent;
+      if (same && Math.abs(now-h.h) < 2) return;
+      was.className += ' leaving'; was.setAttribute('aria-hidden', 'true'); was.inert = true; was.removeAttribute('id'); was.style.cssText = 'position:absolute;inset:0 0 auto 0;margin:0 !important;height:'+h.h+'px;border-color:transparent;background:none;box-shadow:none;pointer-events:none';
+      el.style.overflow = 'clip'; el.appendChild(was); var fold = Math.abs(now-h.h) >= 2, W = el.offsetWidth, ms = fold ? 350 : 400;
+      if (fold) play(el, [{height:h.h+'px'},{height:now+'px'}], ms);
+      var o = was.animate(fold ? [{translate:'0 0', opacity:1},{translate:'0 '+(now-h.h)+'px', opacity:0}] : [{translate:'0 0', opacity:1},{translate:'0 0', opacity:0, offset:.35},{translate:'0 0', opacity:0}], {duration:ms, easing:OUT, fill:'forwards'});
+      if (b) play(b, fold ? [{translate:'0 '+(h.h-now)+'px', opacity:0},{translate:'0 0', opacity:1}] : [{opacity:0},{opacity:0, offset:.12},{opacity:1, offset:.6},{opacity:1}], ms, 'linear');
+      setTimeout(function(){ if (was.parentNode) was.parentNode.removeChild(was); el.style.overflow = ''; }, ms+20); };
+    var chart = function(){ var g = document.querySelector('svg.area'); if (g) play(g, [{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}], 500, OUT); };
+    // the highlight glides from the old choice to the new one and keeps its size: white pill, tab underline, side menu, category list
+    var slide = function(from, to){
+      var a = R(from), b = R(to); if (!a.width || !b.width) return;
+      if (to.classList.contains('rm')){ try { to.animate([{transform:'translateX('+(a.left-b.left)+'px) scaleX('+(a.width/b.width)+')', transformOrigin:'0 0'},{transform:'none', transformOrigin:'0 0'}], {duration:300, easing:OUT, pseudoElement:'::after'}); } catch(e){} return; }
+      var list = to.matches('.nav,.uitem'), box = to.parentElement; while (box && !box.contains(from)) box = box.parentElement; if (!box || (!list && Math.abs(a.top-b.top) > 4)) return;
+      var read = function(el){ el.style.transition = 'none'; var c = getComputedStyle(el); return {bg:c.backgroundColor, sh:c.boxShadow, br:c.borderRadius, col:c.color}; }, was = snapOn && snapOn.el === from ? snapOn : null, off = read(from), cs = read(to);
+      setTimeout(function(){ to.style.transition = ''; from.style.transition = ''; }, 320);
+      if (getComputedStyle(box).position === 'static') box.style.position = 'relative'; box.style.isolation = 'isolate'; var r = R(box);
+      var p = document.createElement('i'); p.setAttribute('aria-hidden', 'true');
+      p.style.cssText = 'position:absolute;z-index:-1;pointer-events:none;margin:0;padding:0;width:'+b.width+'px;height:'+b.height+'px;left:'+(b.left-r.left-box.clientLeft+box.scrollLeft)+'px;top:'+(b.top-r.top-box.clientTop+box.scrollTop)+'px;border-radius:'+cs.br+';background:'+cs.bg+';box-shadow:'+cs.sh;
+      box.appendChild(p);
+      play(to, [{backgroundColor:'transparent', boxShadow:'none', color: list ? off.col : cs.col},{backgroundColor:'transparent', boxShadow:'none', color:cs.col, offset:.5},{backgroundColor:'transparent', boxShadow:'none', color:cs.col}], 300, 'linear');
+      var an = play(p, [{transform:'translate('+(a.left-b.left)+'px,'+(a.top-b.top)+'px)', width:a.width+'px', height:a.height+'px', backgroundColor:(was && was.bg) || cs.bg},{transform:'none', width:b.width+'px', height:b.height+'px', backgroundColor:cs.bg}], 300), done = function(){ if (p.parentNode) p.parentNode.removeChild(p); };
+      if (an) an.onfinish = an.oncancel = done; else done(); setTimeout(done, 400); };
+    var snapOn = null;
+    var swap = false;
+    var enter = function(el, busy){
+      if (el.matches('.mback')){ var sm = el.querySelector('.mscrim'), mp = el.querySelector('.mpanel'); if (sm && !swap) fade(sm, 200);
+        if (mp) play(mp, [{opacity:0, translate:'0 32px'},{opacity:1, translate:'0 0'}], 250); return; }
+      if (el.matches('.toast,.okt')){ play(el, [{opacity:0, translate:'0 16px'},{opacity:1, translate:'0 0'}], 250);
+        var ck = el.querySelector('.ck'), pt = ck && ck.querySelector('path,polyline'); if (ck) play(ck, [{scale:'.5'},{scale:'1'}], 300, BOUNCE);
+        if (pt && pt.getTotalLength){ var L = Math.ceil(pt.getTotalLength())+1; play(pt, [{strokeDasharray:L, strokeDashoffset:L},{strokeDasharray:L, strokeDashoffset:0}], 300, OUT, 100); } return; }
+      if (el.matches(MENU)){ if (el.matches('.fpop') && phone()) play(el, [{opacity:0, translate:'0 32px'},{opacity:1, translate:'0 0'}], 250); else if (el.matches('.cpick')) fade(el, 150); else play(el, [{opacity:0, translate:'0 -10px'},{opacity:1, translate:'0 0'}], 150); return; }
+      if (busy) return;
+      if (el.matches('.hsale,.hcal,.tdc,.tdl')){ play(el, [{opacity:0, translate:(el.matches('.hsale') ? 48 : -48)+'px 0'},{opacity:1, translate:'0 0'}], 300, OUT, side0 ? 50 : 0); return; }
+      if (el.matches('.hdbody')){ var h = el.offsetHeight; if (h) play(el, [{height:'0px', paddingTop:'0px', paddingBottom:'0px', opacity:0, overflow:'clip'},{height:h+'px', opacity:1, overflow:'clip'}], 250); return; }
+      if (el.matches('.crow')) play(el, [{opacity:0, backgroundColor:'color-mix(in srgb, var(--a) 14%, transparent)'},{opacity:1, backgroundColor:'transparent'}], 400, 'ease-out'); };
+    // popups and messages leave more quickly than they arrive; what fades is a copy, the real one is already gone
+    var leave = function(el){
+      var g = el.cloneNode(true), A = el.querySelectorAll('*'), B = g.querySelectorAll('*');
+      [].forEach.call(A, function(x, i){ if ('value' in x && B[i]) try { B[i].value = x.value; } catch(e){} });
+      [].forEach.call(B, function(x){ x.removeAttribute('id'); }); g.removeAttribute('id'); g.setAttribute('aria-hidden', 'true'); g.inert = true; g.className += ' leaving'; g.style.pointerEvents = 'none';
+      document.body.appendChild(g); [].forEach.call(A, function(x, i){ if (sc.get(x) && B[i]) B[i].scrollTop = sc.get(x); });
+      var mp = g.matches('.mback') && g.querySelector('.mpanel'), end = function(){ if (g.parentNode) g.parentNode.removeChild(g); self.lockCheck(); };
+      if (mp) play(mp, [{translate:'0 0'},{translate:'0 16px'}], 150);
+      var an = g.animate([{opacity:1},{opacity:0}], {duration:150, easing:'ease-out', fill:'forwards'}); an.onfinish = end; setTimeout(end, 300); };
+    var last = this.state.page, lastShop = this.state.stockShop, lastCal = this.state.hCalM, quiet = 0;
+    this._mo = new MutationObserver(function(recs){
+      var st = self.state, moved = st.page !== last, shop = st.page === 'stock' && st.stockShop !== lastShop, was = last, calWas = lastCal, cal = st.hCalM !== lastCal; last = st.page; lastShop = st.stockShop; lastCal = st.hCalM;
+      if (calm.matches || document.hidden) return;
+      var add = [], rem = [], on = [], off = [], nums = [], i, j, dir = 0;
+      for (i = 0; i < recs.length; i++){ var m = recs[i], t = m.target;
+        if (m.type === 'attributes'){ if (!old0.has(t) && t.className.baseVal === undefined) old0.set(t, m.oldValue||''); var had = /(^| )on( |$)/.test(m.oldValue||''), has = t.classList.contains('on'); if (had !== has && t.matches('.segb,.stab,.rm,.nav,.uitem')) (has ? on : off).push(t); var ru = REUSE.exec(t.className.baseVal === undefined ? t.className : ''), rb = REUSE.exec(m.oldValue||''); if (ru && (!rb || rb[2] !== ru[2])) add.push(t); continue; }
+        if (m.type === 'characterData'){ var pe = t.parentElement, q = pe && pe.closest(NUM); if (q && nums.indexOf(q) < 0) nums.push(q); continue; }
+        if (t.nodeType === 1 && t.closest('.leaving')) continue;
+        for (j = 0; j < m.addedNodes.length; j++){ var n = m.addedNodes[j]; if (n.nodeType === 3){ var q2 = t.closest && t.closest(NUM); if (q2 && nums.indexOf(q2) < 0) nums.push(q2); } if (n.nodeType !== 1 || !n.isConnected || n.classList.contains('leaving')) continue;
+          if (n.matches(ENTER)) add.push(n); [].push.apply(add, [].slice.call(n.querySelectorAll(ENTER))); }
+        for (j = 0; j < m.removedNodes.length; j++){ var o = m.removedNodes[j]; if (o.nodeType === 1 && !o.isConnected && o.matches('.mback,.toast,.okt') && !o.classList.contains('leaving')) rem.push(o); } }
+      var now = Date.now(), tab = on.filter(function(e){ return e.classList.contains('rm'); }).length > 0; if (moved || tab || shop || (snap && snap.g && snap.kind !== 'any' && on.length)) quiet = now + 450;
+      var twin = function(e){ return off.filter(function(x){ return x.parentElement === e.parentElement || (e.matches('.nav') && x.matches('.nav')) || (e.matches('.uitem') && x.matches('.uitem')); })[0]; };
+      on.forEach(function(e){ var g = twin(e); if (g){ slide(g, e); if (e.matches('.rm,.stab')) dir = side(e, g); } });
+      var sg = on.filter(function(e){ return e.matches('.segb'); })[0], so = sg && off.filter(function(x){ return x.parentElement === sg.parentElement; })[0], hs = snap && snap.kind;
+      if (sg && so && !dir) dir = side(sg, so);
+      var big = moved || tab || shop; if (moved){ var pair = {students:0, import:1, student:2};
+        if (st.page in pair && was in pair) (st.page === 'student' || was === 'student' ? morph('page', pair[st.page] > pair[was] ? 1 : -1) : morph('tab', pair[st.page] > pair[was] ? 1 : -1));
+        else if (/^sell/.test(st.page) && /^sell/.test(was)) morph('shop', st.page === 'sellS' ? 1 : -1);
+        else morph('page', MENUORD.indexOf(st.page) > MENUORD.indexOf(was) ? 1 : -1, true); }
+      else if (tab || shop) morph('tab', dir || (st.stockShop === 's' ? 1 : -1), false, shop);
+      else if (hs === 'cat' && on.some(function(e){ return e.matches('.uitem'); })){ var ci = on.filter(function(e){ return e.matches('.uitem'); })[0], co = twin(ci); morph('cat', co && (co.compareDocumentPosition(ci) & 2) ? -1 : 1, true); big = true; }
+      else if (sg && so && (hs === 'tab' || hs === 'part')){ morph(hs, dir); big = true; }
+      else if (sg && so && sg.closest('.dseg')){ chart(); [].forEach.call(document.querySelectorAll('.bitem'), function(k, n){ play(k, [{translate:(dir*20)+'px 0', opacity:0},{translate:'0 0', opacity:1}], 320, OUT, Math.min(n*30, 240)); }); }
+      else if (cal && st.page === 'history'){ var cg = document.querySelector('.hcalc'); if (cg) play(cg, [{opacity:0, translate:(String(st.hCalM) > String(calWas || '9999') ? 48 : -48)+'px 0'},{opacity:1, translate:'0 0'}], 300); }
+      swap = add.some(function(e){ return e.matches('.mback'); }) && rem.some(function(e){ return e.matches('.mback'); });
+      add.filter(function(e, k){ return add.indexOf(e) === k; }).forEach(function(e){ enter(e, now < quiet); });
+      rem.forEach(function(e){ if (!(swap && e.matches('.mback'))) leave(e); });
+      if (!big && !swap){ sideOut(); auto(recs, dir); } else if (moved && /^sell/.test(st.page) && /^sell/.test(was)) auto(recs, 0, '.dock'); else if (big && at0 && recs.some(function(m){ return m.type === 'childList'; })) at0 = null;
+      if (now >= quiet) nums.slice(0, 24).forEach(function(e){ if (!e.isConnected) return; play(e, [{opacity:.2, filter:'blur(2px)'},{opacity:1, filter:'blur(0)'}], 200, 'ease-out');
+        var sl = e.closest('.shsl'), ar = sl && sl.querySelector('.shart'); if (ar) play(ar, [{translate:'0 -8px'},{translate:'0 0'}], 350, BOUNCE); });
+    });
+    this._mo.observe(document.body, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['class'], attributeOldValue:true});
+  }
   lockCheck(){ if (typeof document === 'undefined') return; var r = document.documentElement, lock = false; if (window.innerWidth <= 760){ document.querySelectorAll('.mback .mpanel, .fpop, .uwrap.open .upane').forEach(function(e){ if (e.offsetHeight > window.innerHeight * 0.5) lock = true; }); } r.classList.toggle('lockbg', lock); }
   componentDidUpdate(){ var self0 = this; setTimeout(function(){ self0.lockCheck(); var dk = document.querySelector && document.querySelector('.dock'); if (dk) document.documentElement.style.setProperty('--dockh', dk.offsetHeight+'px'); }, 0); this.applyTheme(); if (this._onScroll) this._onScroll(); var self = this; if (this._panelShade && typeof document !== 'undefined' && document.querySelectorAll) setTimeout(function(){ document.querySelectorAll('.mpanel').forEach(function(pn){ self._panelShade(pn); }); }, 0); }
   go(page, extra){ if (this.state.role !== 'owner' && ['dash','students','student','import','settings'].indexOf(page) >= 0) page = 'sellU';
@@ -1348,7 +1566,7 @@ export class Component extends DCLogic {
         var vBack = function(list){ return list.map(function(x){ var r = vRec[x.id]; return r && (x.sales||[]).some(function(y){ return y.id === r.id; }) ? Object.assign({}, x, {left:(x.left||0) + r.n, sales:x.sales.filter(function(y){ return y.id !== r.id; })}) : x; }); };
         if (!ids.length){
           self.setState({subs:vSell(st.subs), cartV:{}, bdRcpt:'', bdTime:'', bdDupOk:false, dockOpen:false});
-          self.okFlash('บันทึกการขาย Vault แล้ว', baht2(vTot), 'ดูรายการ', function(){ self.setState({toastOk:null, stockShop:'s', shelfTab:Object.assign({}, self.state.shelfTab||{}, {s:'vault'})}); self.go('stock'); }, 'เงินสด: เก็บแยกจากลิ้นชัก', '', function(){ self.setState({subs:vBack(self.state.subs), cartV:st.cartV}); self.okFlash('เลิกทำแล้ว', '', '', null, 'ของกลับมาอยู่ในตะกร้าให้แก้ต่อ', 'info'); });
+          self.okFlash('บันทึกการขาย Vault แล้ว', baht2(vTot), 'ดูรายการ', function(){ self.setState({toastOk:null}); self.go('history'); self.setState({saleId:'vault:v'+vStamp}); }, 'เงินสด: เก็บแยกจากลิ้นชัก', '', function(){ self.setState({subs:vBack(self.state.subs), cartV:st.cartV}); self.okFlash('เลิกทำแล้ว', '', '', null, 'ของกลับมาอยู่ในตะกร้าให้แก้ต่อ', 'info'); });
           return;
         }
         var sale = {id:'n'+Date.now(), date:TODAY, time:time, shop:shop, code:cd, items:items, transfer:tr, transferTime: isTr ? st.transferTime : '', slip: isTr && st.trSlip ? st.trSlip.name : '', seller: DATA.myName, tempName: st.names[cd] ? '' : (st.nameInput||'')};
@@ -1398,12 +1616,12 @@ export class Component extends DCLogic {
     });
 
     // ---------- history (month > day > sale) ----------
-    var allSales = s0.sales;
+    var allSales = s0.sales, vaultList = vaultSales(s0.subs), histSales = allSales.concat(vaultList);
     var hRange = s.hRange || 'all', hFrom = s.hFrom || '', hTo = s.hTo || '';
     var rng = hRange==='today' ? [TODAY, TODAY] : hRange==='7d' ? [addDays(TODAY,-6), TODAY] : hRange==='month' ? [TODAY.slice(0,8)+'01', TODAY] : hRange==='lastmonth' ? (function(){ var f = new Date(TODAY.slice(0,8)+'01T00:00:00'); f.setMonth(f.getMonth()-1); var a = f.toISOString().slice(0,10); return [a, addDays(TODAY.slice(0,8)+'01',-1)]; })() : hRange==='custom' ? [hFrom || '0000-01-01', hTo || '9999-12-31'] : null;
     var hShop = s.hShop || 'all', hq = (s.hQ||'').trim().toLowerCase(), hPay = s.hPay || 'all', hStuA = s.hStuSel || [], hSellerA = s.hSellerSel || [];
-    var sellerNames = []; allSales.forEach(function(x){ if (sellerNames.indexOf(x.seller) < 0) sellerNames.push(x.seller); });
-    var hList = allSales.filter(function(x){
+    var sellerNames = []; histSales.forEach(function(x){ if (sellerNames.indexOf(x.seller) < 0) sellerNames.push(x.seller); });
+    var hList = histSales.filter(function(x){
       if (hShop !== 'all' && x.shop !== hShop) return false;
       if (rng && (x.date < rng[0] || x.date > rng[1])) return false;
       if (hPay === 'cash' && x.transfer > 0) return false;
@@ -1415,52 +1633,55 @@ export class Component extends DCLogic {
       return true;
     }).sort(function(a,b){ return (b.date+b.time).localeCompare(a.date+a.time); });
     var hFiltering = !!(hq || rng || hPay !== 'all' || hStuA.length || hSellerA.length);
-    var SHOPN = {u:'เครื่องแบบ', s:'เครื่องเขียน'};
+    var SHOPN = {u:'เครื่องแบบ', s:'เครื่องเขียน', v:'Vault'}, vOnly = hShop === 'v';
     var saleRow = function(x){
       var tot = saleTotal(x), un = self.isUnmatched(x), cl = x.code ? self.classFor(x.code, x.date) : null, v = !!x.voided;
       var who, whoSub;
-      if (x.shop === 's' && !x.code){ who = 'ขายหน้าร้าน'; whoSub = 'ไม่บันทึกนักเรียน'; }
+      if (x.shop === 'v'){ who = 'ขายหน้าร้าน'; whoSub = 'เงินอุดหนุน'; }
+      else if (x.shop === 's' && !x.code){ who = 'ขายหน้าร้าน'; whoSub = 'ไม่บันทึกนักเรียน'; }
       else if (!x.code){ who = 'ไม่ระบุนักเรียน'; whoSub = 'ไม่มีรหัสนักเรียน'; }
       else if (un){ who = 'รหัส '+x.code; whoSub = 'ยังไม่อยู่ในรายชื่อ'+(x.tempName ? '\u2003จดไว้: '+x.tempName : ''); }
       else if (isOwner){ who = s.names[x.code] || ('รหัส '+x.code); whoSub = 'รหัส '+x.code+(cl ? '\u2003'+cl : ''); }
       else { who = 'รหัส '+x.code; whoSub = cl || 'ในรายชื่อ'; }
       var tags = [];
       if (v) tags.push({label:'ยกเลิกแล้ว', cls:'dtag red'});
+      if (x.shop === 'v') tags.push({label:'Vault', cls:'dtag vt'});
       if (x.transfer > 0 && x.transfer < tot) tags.push({label:'สด '+baht(tot-x.transfer)+', โอน '+baht(x.transfer), cls:'dtag'});
       else if (x.transfer > 0) tags.push({label:'โอน'+(x.transferTime ? ' '+x.transferTime : ''), cls:'dtag'});
       if (un && !v) tags.push({label:'รหัสยังไม่จับคู่', cls:'dtag amber'});
       if (x.log && x.log.length && !v) tags.push({label:'แก้ไขแล้ว', cls:'dtag grey'});
       if (x.backdated && !v) tags.push({label:'บันทึกย้อนหลัง'+(x.rcpt ? ' ใบเสร็จ '+x.rcpt : ''), cls:'dtag amber'});
-      return {time:x.time, who:who, whoSub:whoSub, items:itemsText(x), tags:tags, total:baht(tot), shopLabel:SHOPN[x.shop], shopCls:'shoplbl '+x.shop,
-        cls:'srow2 '+x.shop+(v ? ' void' : '')+(s.saleId === x.id ? ' sel' : ''), icoCls:'sico '+x.shop, isU:x.shop==='u', isS:x.shop==='s', open:function(){ self.setState({saleId:x.id, saleEdit:null, saleVoidAsk:false}); }};
+      return {time:x.time, who:who, whoSub:whoSub, items:itemsText(x), tags:tags, total:(x.shop === 'v' ? baht2 : baht)(tot), shopLabel:SHOPN[x.shop], shopCls:'shoplbl '+x.shop,
+        cls:'srow2 '+x.shop+(v ? ' void' : '')+(s.saleId === x.id ? ' sel' : ''), icoCls:'sico '+x.shop, isU:x.shop==='u', isS:x.shop==='s', isV:x.shop==='v', icoV:icoStyle('vault'), open:function(){ self.setState({saleId:x.id, saleEdit:null, saleVoidAsk:false}); }};
     };
     var THMF = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
     var THWD = ['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
     var hMonths = [], mmap = {};
     hList.forEach(function(x){
       var mk = x.date.slice(0,7);
-      if (!mmap[mk]){ var mp = mk.split('-').map(Number); mmap[mk] = {key:mk, title:THMF[mp[1]-1]+' '+(mp[0]+543), days:[], dmap:{}, n:0, t:0}; hMonths.push(mmap[mk]); }
+      if (!mmap[mk]){ var mp = mk.split('-').map(Number); mmap[mk] = {key:mk, title:THMF[mp[1]-1]+' '+(mp[0]+543), days:[], dmap:{}, n:0, t:0, vt:0}; hMonths.push(mmap[mk]); }
       var M = mmap[mk];
-      if (!M.dmap[x.date]){ var dd = new Date(x.date+'T00:00:00'); M.dmap[x.date] = {key:x.date, title:THWD[dd.getDay()]+' '+thD2(x.date), sales:[], n:0, t:0, u:0, sv:0, cash:0, tr:0, pcs:0}; M.days.push(M.dmap[x.date]); }
+      if (!M.dmap[x.date]){ var dd = new Date(x.date+'T00:00:00'); M.dmap[x.date] = {key:x.date, title:THWD[dd.getDay()]+' '+thD2(x.date), sales:[], n:0, t:0, u:0, sv:0, cash:0, tr:0, pcs:0, vn:0, vt:0}; M.days.push(M.dmap[x.date]); }
       var D = M.dmap[x.date]; D.sales.push(x);
-      if (!x.voided){ var tt = saleTotal(x); D.n++; D.t += tt; M.n++; M.t += tt; if (x.shop==='u') D.u += tt; else D.sv += tt; D.tr += (x.transfer||0); D.cash += tt - (x.transfer||0); D.pcs += x.items.reduce(function(a,i){ return a+i.qty; },0); }
+      if (x.shop === 'v'){ D.vn++; D.vt += saleTotal(x); M.vt += saleTotal(x); if (!vOnly) return; }
+      if (!x.voided){ var tt = saleTotal(x); D.n++; D.t += tt; M.n++; M.t += tt; if (x.shop==='u') D.u += tt; else if (x.shop==='s') D.sv += tt; D.tr += (x.transfer||0); D.cash += tt - (x.transfer||0); D.pcs += x.items.reduce(function(a,i){ return a+i.qty; },0); }
     });
     var hKeys = hMonths.map(function(M){ return M.key; });
     var firstMonth = hMonths[0] && hMonths[0].key, firstDay = hList[0] && hList[0].date;
     hMonths = hMonths.map(function(M){
       var mo = (s.hMonths && M.key in s.hMonths) ? s.hMonths[M.key] : (hFiltering || M.key === firstMonth);
-      return {title:M.title, sub:M.n+' รายการ', total:baht(M.t), isOpen:mo, chevCls:'hchev'+(mo ? ' up' : ''),
+      return {title:M.title, sub:M.n+' รายการ'+(M.vt && !vOnly ? ', Vault '+baht2(M.vt) : ''), total:baht(M.t), isOpen:mo, chevCls:'hchev'+(mo ? ' up' : ''),
         toggle:function(){ var o = Object.assign({}, self.state.hMonths||{}); o[M.key] = !mo; self.setState({hMonths:o}); },
         days: M.days.map(function(D){
           var dop = (s.hDays && D.key in s.hDays) ? s.hDays[D.key] : (hFiltering || D.key === TODAY || D.key === firstDay);
-          return {title:D.title, count:D.n+' รายการ'+(D.sales.length > D.n ? ', ยกเลิก '+(D.sales.length-D.n) : ''), total:baht(D.t), isOpen:dop, did:'hd-'+D.key, cls:'hday'+(dop ? ' open' : ''), chevCls:'hchev'+(dop ? ' up' : ''),
-            hasU: D.u > 0, hasS: D.sv > 0, uTot:baht(D.u), sTot:baht(D.sv),
-            stats:'เงินสด '+baht(D.cash)+'\u2003โอน '+baht(D.tr)+'\u2003'+D.pcs+' ชิ้น',
+          return {title:D.title, count:D.n+' รายการ'+(D.sales.length - (vOnly ? 0 : D.vn) > D.n ? ', ยกเลิก '+(D.sales.length - D.vn - D.n) : '')+(D.vn && !vOnly ? ', Vault '+D.vn : ''), total:baht(D.t), isOpen:dop, did:'hd-'+D.key, cls:'hday'+(dop ? ' open' : ''), chevCls:'hchev'+(dop ? ' up' : ''),
+            hasU: D.u > 0, hasS: D.sv > 0, hasV: D.vn > 0, actCls:'brow cact hdact'+(D.u > 0 || D.sv > 0 ? '' : ' gone'), uTot:baht(D.u), sTot:baht(D.sv), vTot:baht2(D.vt), icoV:icoStyle('vault'),
+            stats:'เงินสด '+baht(D.cash)+'\u2003โอน '+baht(D.tr)+'\u2003'+D.pcs+' ชิ้น'+(D.vn && !vOnly ? '\u2003Vault '+baht2(D.vt)+' (แยกยอด)' : ''),
             rows: D.sales.map(saleRow),
             toggle:function(){ var o = Object.assign({}, self.state.hDays||{}); o[D.key] = !dop; self.setState({hDays:o}); },
             copyU:function(){ self.setState({cpv:{k:'u', date:D.key}}); },
             copyS:function(){ self.setState({cpv:{k:'s', date:D.key}}); },
-            xlsx:function(){ var bk = self.salesBook(D.sales), u = bk.bills.filter(function(b){ return b['ร้าน'] === 'เครื่องแบบ'; }), sv = bk.bills.filter(function(b){ return b['ร้าน'] !== 'เครื่องแบบ'; });
+            xlsx:function(){ var bk = self.salesBook(D.sales.filter(function(x){ return x.shop !== 'v'; })), u = bk.bills.filter(function(b){ return b['ร้าน'] === 'เครื่องแบบ'; }), sv = bk.bills.filter(function(b){ return b['ร้าน'] !== 'เครื่องแบบ'; });
               self.makeFiles([{fmt:'xlsx', name:'รายงานประจำวัน '+thD2(D.key).replace(/\//g,'-'), sheets:[{name:'เครื่องแบบ', rows:u.length ? u : [{'หมายเหตุ':'ไม่มีการขาย'}], widths:BILLW}, {name:'เครื่องเขียน', rows:sv.length ? sv : [{'หมายเหตุ':'ไม่มีการขาย'}], widths:BILLW}, {name:'แยกสินค้า', rows:bk.rows, widths:ROWW}]}]); }};
         })};
     });
@@ -1468,29 +1689,29 @@ export class Component extends DCLogic {
     // month calendar beside the list; a day opens in the list, a sale opens in the calendar's place
     var big = window.innerWidth >= 1700, hcalAt = hKeys.indexOf(s.hCalM) >= 0 ? hKeys.indexOf(s.hCalM) : 0, hcK = hKeys[hcalAt] || TODAY.slice(0,7), hcM = mmap[hcK] || {dmap:{}, n:0, t:0, days:[]};
     var hcal = (function(){
-      var p = hcK.split('-').map(Number), last = new Date(p[0], p[1], 0).getDate(), cash = 0, tr = 0, mx = 0, u = {n:0, t:0}, v = {n:0, t:0}, wk = [1,2,3,4,5], cells = [];
+      var p = hcK.split('-').map(Number), last = new Date(p[0], p[1], 0).getDate(), cash = 0, tr = 0, mx = 0, u = {n:0, t:0}, v = {n:0, t:0}, w0 = {n:0, t:0}, wk = [1,2,3,4,5], cells = [];
       hcM.days.forEach(function(D){ cash += D.cash; tr += D.tr; mx = Math.max(mx, D.t); var w = new Date(D.key+'T00:00:00').getDay(); if (w === 6 && wk.indexOf(6) < 0) wk.push(6); if (w === 0 && wk.indexOf(0) < 0) wk.push(0);
-        D.sales.forEach(function(x){ if (x.voided) return; var o = x.shop === 'u' ? u : v; o.n++; o.t += saleTotal(x); }); });
+        D.sales.forEach(function(x){ if (x.voided) return; var o = x.shop === 'u' ? u : x.shop === 'v' ? w0 : v; o.n++; o.t += saleTotal(x); }); });
       if (wk.indexOf(0) >= 0 && wk.indexOf(6) < 0) wk.push(6);
       wk.sort(function(a, b){ return (a||7) - (b||7); });
       for (var d = 1; d <= last; d++){
         var w = new Date(p[0], p[1]-1, d).getDay(), at = wk.indexOf(w); if (at < 0) continue;
-        if (!cells.length) for (var g = 0; g < at; g++) cells.push({n:'', amt:'', cls:'hcc gap', sty:'', tip:'', off:'true', uCls:'', sCls:'', pick:function(){}});
+        if (!cells.length) for (var g = 0; g < at; g++) cells.push({n:'', amt:'', cls:'hcc gap', sty:'', tip:'', off:'true', uCls:'', sCls:'', vCls:'', pick:function(){}});
         (function(key, n){
           var D = hcM.dmap[key], sold = D && D.n > 0, has = !!D;
           cells.push({n:n, amt: sold ? baht(D.t) : '', off: has ? 'false' : 'true', cls:'hcc'+(has ? '' : ' off')+(key === (s.hCalD || TODAY) ? ' on' : ''),
             sty: sold ? 'background: color-mix(in srgb, #1E2228 '+Math.round(4+(mx ? D.t/mx : 0)*22)+'%, #fff)' : '',
-            uCls:'hcp'+(D && D.u > 0 ? ' u' : ''), sCls:'hcp'+(D && D.sv > 0 ? ' s' : ''),
-            tip: thDate(key)+(has ? ': เครื่องแบบ '+baht(D.u)+', เครื่องเขียน '+baht(D.sv) : ': ไม่มีการขาย'),
+            uCls:'hcp'+(D && D.u > 0 ? ' u' : ''), sCls:'hcp'+(D && D.sv > 0 ? ' s' : ''), vCls:'hcp'+(D && D.vn > 0 ? ' v' : ''),
+            tip: thDate(key)+(has ? ': เครื่องแบบ '+baht(D.u)+', เครื่องเขียน '+baht(D.sv)+(D.vn ? ', Vault '+baht2(D.vt) : '') : ': ไม่มีการขาย'),
             pick:function(){ if (!has) return; var om = Object.assign({}, self.state.hMonths||{}), od = Object.assign({}, self.state.hDays||{}); om[hcK] = true; od[key] = true;
               self.setState({hMonths:om, hDays:od, hCalD:key}); setTimeout(function(){ var el = document.getElementById('hd-'+key); if (el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 60); }});
         })(hcK+'-'+(d < 10 ? '0' : '')+d, d);
       }
       var step = function(k){ return function(){ var t = hKeys[hcalAt+k]; if (t) self.setState({hCalM:t}); }; };
-      return {show: !(big && s.saleId), title: THMF[p[1]-1]+' '+(p[0]+543), cells:cells, gridCls:'hcalc c'+wk.length, heads: wk.map(function(w){ return {t:THWD[w]}; }),
+      return {show: !(big && s.saleId && histSales.some(function(x){ return x.id === s.saleId; })), title: THMF[p[1]-1]+' '+(p[0]+543), cells:cells, gridCls:'hcalc c'+wk.length, heads: wk.map(function(w){ return {t:THWD[w]}; }),
         prev:step(1), next:step(-1), prevCls:'hcn'+(hKeys[hcalAt+1] ? '' : ' off'), nextCls:'hcn'+(hcalAt > 0 ? '' : ' off'),
         stats:[{l:'ยอดขาย', v:baht(hcM.t)}, {l:'เงินสด', v:baht(cash)}, {l:'โอน', v:baht(tr)}, {l:'รายการ', v:hcM.n}],
-        shops:[{l:'เครื่องแบบ', n:u.n, v:baht(u.t)}, {l:'เครื่องเขียน', n:v.n, v:baht(v.t)}]};
+        shops:[{l:'เครื่องแบบ', n:u.n, v:baht(u.t)}, {l:'เครื่องเขียน', n:v.n, v:baht(v.t)}, {l:'Vault (แยกยอด)', n:w0.n, v:baht2(w0.t)}]};
     })();
     var dsh = {big:big, flat:!big};
     dsh.latest = allSales.filter(function(x){ return !x.voided; }).slice().sort(function(a, b){ var p = a.date+' '+a.time, q = b.date+' '+b.time; return p < q ? 1 : p > q ? -1 : 0; }).slice(0,6).map(function(x){
@@ -1526,7 +1747,7 @@ export class Component extends DCLogic {
       paySeg: hPayList.map(function(c){ return {label:c[1], cls:'segb'+(hPay===c[0] ? ' on' : ''), pick:function(){ self.setState({hPay:c[0]}); }}; }),
       pills: hPills, hasPills: hPills.length > 0, pillCount: hPills.length, fOpen: !!s.hFilterOpen, fbtnCls: 'fbtn'+(hPills.length ? ' act' : ''),
       resultText: 'แสดงผล', resultN: String(hList.filter(function(x){ return !x.voided; }).length),
-      summary: hList.length ? (hList.filter(function(x){ return !x.voided; }).length+' รายการ, '+baht(hList.reduce(function(a,x){ return a+(x.voided ? 0 : saleTotal(x)); },0))) : ''
+      summary: hList.length ? (hList.filter(function(x){ return !x.voided; }).length+' รายการ, '+baht(hList.reduce(function(a,x){ return a+(x.voided || (x.shop === 'v' && !vOnly) ? 0 : saleTotal(x)); },0))) : ''
     };
     // ---------- sale detail ----------
     var mg = {open:false, opts:[]};
@@ -1626,7 +1847,7 @@ export class Component extends DCLogic {
           self.flash(cD === 0 ? 'บันทึกแล้ว ยอดตรงกับในระบบ' : 'แก้ยอดคงเหลือเป็น '+cN+' แล้ว ('+(cD > 0 ? '+' : '')+cD+')'); }});
     }
     var sale = {open:false, rows:[], eRows:[], tags:[], diff:[], log:[], payTabs:[], back:[]};
-    var sx = s.saleId && allSales.filter(function(x){ return x.id === s.saleId; })[0];
+    var sx = s.saleId && histSales.filter(function(x){ return x.id === s.saleId; })[0];
     if (sx){
       var sr = saleRow(sx), stot = saleTotal(sx), ed = s.saleEdit;
       var payMain = sx.transfer > 0 && sx.transfer < stot ? 'สด + โอน' : (sx.transfer > 0 ? 'โอน' : 'เงินสด');
@@ -1639,14 +1860,15 @@ export class Component extends DCLogic {
         ks.forEach(function(k){ var d0 = (om[k]||0) - (nm[k]||0); if (d0) diff.push({label:itemLabel(k), text: d0 > 0 ? 'คืนเข้าสต็อก +'+d0 : 'หักสต็อกเพิ่ม '+(-d0), cls:'rvrow vrow '+(d0 > 0 ? 'dplus' : 'dminus'), now:s.stock[k]||0, after:(s.stock[k]||0)+d0}); });
       }
       sale = {open:true, side: s.page === 'history' && window.innerWidth >= 1700, pop: !(s.page === 'history' && window.innerWidth >= 1700), sideCls:'mpanel hsale '+sx.shop, panelCls:'mpanel wide mfix cnr '+sx.shop, when: thDate(sx.date)+' เวลา '+sx.time+' น. โดย '+sx.seller, total: baht(stot), shopLabel: SHOPN[sx.shop], shopCls:'shoplbl '+sx.shop,
-        tags: sr.tags, who: sr.who, whoSub: sr.whoSub || '—', payMain: payMain, paySub: paySub || '—',
+        tags: sr.tags.filter(function(t){ return t.cls !== 'dtag vt'; }), who: sr.who, whoSub: sr.whoSub || '—', payMain: payMain, paySub: paySub || '—',
         pieces: sx.items.reduce(function(a,i){ return a+i.qty; },0)+' ชิ้น', lines: sx.items.length+' รายการ',
         canOpenStudent: isOwner && !!sx.code && !self.isUnmatched(sx),
         openStudent: function(){ self.setState({saleId:null}); self.go('student',{studentId:sx.code}); },
-        rows: sx.items.map(function(i){ var mi = PMAP[i.pid].mergedInto; return {label:itemLabel(i.pid), merged: mi ? 'รวมเข้ากับ '+itemLabel(mi)+' แล้ว' : '', qty:i.qty, price:baht(i.price), line:baht(i.qty*i.price)}; }),
+        rows: sx.items.map(function(i){ var mi = PMAP[i.pid] && PMAP[i.pid].mergedInto; return {label:i.vn || itemLabel(i.pid), merged: mi ? 'รวมเข้ากับ '+itemLabel(mi)+' แล้ว' : '', qty:i.qty, price:baht(i.price), line:baht(i.qty*i.price)}; }),
         voided: !!sx.voided, voidText: sx.voided ? 'เมื่อ '+sx.voided.at+' โดย '+sx.voided.by : '',
         notEditing: !ed, editing: !!ed,
-        noAsk: isOwner && !sx.voided && !ed && !s.saleVoidAsk, voidAsk: isOwner && !sx.voided && !!s.saleVoidAsk, staffNote: !isOwner && !sx.voided,
+        isV: sx.shop === 'v', openV: function(){ self.setState({saleId:null, stockShop:'s', stockView:'shelf', shelfTab:Object.assign({}, self.state.shelfTab||{}, {s:'vault'})}); self.go('stock'); },
+        noAsk: isOwner && sx.shop !== 'v' && !sx.voided && !ed && !s.saleVoidAsk, voidAsk: isOwner && !sx.voided && !!s.saleVoidAsk, staffNote: !isOwner && sx.shop !== 'v' && !sx.voided,
         back: sx.items.map(function(i){ var nw = s.stock[i.pid]||0; return {label:itemLabel(i.pid), now:nw, after:nw+i.qty, cls:'rvrow vrow dplus'}; }),
         log: (sx.log||[]).slice().reverse(), hasLog: !!(sx.log && sx.log.length),
         isU: sx.shop === 'u', isS: sx.shop === 's'};
@@ -1732,7 +1954,7 @@ export class Component extends DCLogic {
         price: pr ? baht(pr) : 'ตั้งราคา', priceCls: 'sp'+(pr ? '' : ' need'),
         stock: st, stockTxt: offS[p.id] ? 'พักขาย' : out ? 'หมด' : st+' ชิ้น', stockCls: 'tstock'+(out ? ' out' : (isLow(p.id) ? ' low' : '')),
         want: DMD[p.id] ? DMD[p.id].n : 0, hasWant: !!DMD[p.id],
-        cls: 'st t-'+stTone(p)+(out ? ' outt' : ''), cellCls: 'lc '+(out ? 'out' : (isLow(p.id) ? 'low' : 'ok'))+(p.shop==='u' ? '' : ' solo')+mgMark(p), hasTop: p.shop==='u', cellTitle: (pr ? baht(pr) : 'ยังไม่ตั้งราคา')+(DMD[p.id] ? ', ถามหา '+DMD[p.id].n+' ครั้ง' : ''), aria: itemLabel(p.id)+' คงเหลือ '+st+(pr ? ' ราคา '+baht(pr) : ' ยังไม่ตั้งราคา'),
+        id: p.id, cls: 'st t-'+stTone(p)+(out ? ' outt' : ''), cellCls: 'lc '+(out ? 'out' : (isLow(p.id) ? 'low' : 'ok'))+(p.shop==='u' ? '' : ' solo')+mgMark(p), hasTop: p.shop==='u', cellTitle: (pr ? baht(pr) : 'ยังไม่ตั้งราคา')+(DMD[p.id] ? ', ถามหา '+DMD[p.id].n+' ครั้ง' : ''), aria: itemLabel(p.id)+' คงเหลือ '+st+(pr ? ' ราคา '+baht(pr) : ' ยังไม่ตั้งราคา'),
         open: mgSrc ? function(){ if (p.id === mgSrc.id){ self.setState({mgPick:null}); return; } if (p.shop !== mgSrc.shop){ self.flash('รวมได้เฉพาะสินค้าร้านเดียวกัน'); return; } self.setState({mgPick:null, mgOpen:true, mgFrom:mgSrc.id, mgTo:p.id, mgQ:''}); } : openEditFor(p),
         mpick: function(e){ if (e && e.preventDefault) e.preventDefault(); if (!isOwner) return; self.setState({mgPick: self.state.mgPick === p.id ? null : p.id}); }};
     };
@@ -1884,12 +2106,12 @@ export class Component extends DCLogic {
             var slC = 'shsl'+(shF && !shPick[shF](p) ? ' dim' : '')+(s.editId === p.id ? ' pk' : '');
             if (shopU){
               var n = s.stock[p.id]||0;
-              slots.push({cls:slC, item:true, blank:false, add:false, artCls:'shart u', art: svgUri(stack(foldKind(p), n)), name:p.size, q: n ? String(n) : 'หมด', qCap: n ? (p.part === 'set' ? ' ชุด' : ' ตัว') : '', price:'', two:false,
+              slots.push({k:p.id, cls:slC, item:true, blank:false, add:false, artCls:'shart u', art: svgUri(stack(foldKind(p), n)), name:p.size, q: n ? String(n) : 'หมด', qCap: n ? (p.part === 'set' ? ' ชุด' : ' ตัว') : '', price:'', two:false,
                 tgCls:'shtg one'+(n === 0 ? ' z' : (isLow(p.id) ? ' low' : '')), aria:itemLabel(p.id)+' เหลือ '+n, open: openEditFor(p)});
             } else {
               var info = stInfo(p), k = shelfKind(p), lo = isLow(p.id), fl = !lo && lowShelf(info) && info.room > 0;
               var it = Object.assign({sh: info.shelf, cap: info.cap}, k);
-              slots.push({cls:slC, item:true, blank:false, add:false, art: svgUri(shelfArt(it)), artCls:'shart'+(info.shelf && !info.off ? '' : ' none'), name: tagName(p), q: info.off ? 'พักขาย' : String(info.shelf), qCap: info.off ? '' : ' / '+info.cap, price:'', two:true,
+              slots.push({k:p.id, cls:slC, item:true, blank:false, add:false, art: svgUri(shelfArt(it)), artCls:'shart'+(info.shelf && !info.off ? '' : ' none'), name: tagName(p), q: info.off ? 'พักขาย' : String(info.shelf), qCap: info.off ? '' : ' / '+info.cap, price:'', two:true,
                 tgCls:'shtg two'+(info.off ? ' z' : (lo && info.shelf > 0 ? ' low' : (fl ? ' fill' : (info.shelf <= 0 ? ' z' : '')))), aria:(p.short || p.name)+' บนชั้น '+info.shelf+' จาก '+info.cap, open: openEditFor(p)});
             }
           }
