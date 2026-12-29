@@ -816,7 +816,9 @@ export class Component extends DCLogic {
     }
 
     // ---------- dashboard ----------
-    var sinceMap = {today:TODAY, week:addDays(TODAY,-6), month:TODAY.slice(0,8)+'01', term:'2026-05-16'};
+    // first day of each term: add the next term here and ภาคเรียนนี้ moves on by itself on that day
+    var TERMS = ['2026-05-16', '2026-10-22'], termFrom = TERMS.filter(function(d){ return d <= TODAY; }).pop() || TERMS[0];
+    var sinceMap = {today:TODAY, week:addDays(TODAY,-6), month:TODAY.slice(0,8)+'01', term:termFrom};
     var since = sinceMap[s.period];
     // sales figures count Vault as stationery, like the history does; the drawer and ปิดยอด below stay on the shops' own sales
     var dSales = s.sales.concat(vaultSales(s0.subs));
