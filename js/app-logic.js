@@ -1210,8 +1210,8 @@ export class Component extends DCLogic {
     var tileOf = function(list){ return list.map(function(k){ k.cls = k.cls.replace('segb', 'ftile').replace(' segic', ''); return k; }); };
     var splitB = function(list, sh){ var n = list.filter(function(d){ return PMAP[d.pid].shop === sh; }).length; return {n:String(n), cls:'wsb '+sh+(n ? '' : ' off')}; };
     // term stats: what was asked for most this term
-    var termStart = '2026-05-16', tmap = {}, torder = [];
-    (s.demand||[]).forEach(function(d){ if (d.dropped || d.date < termStart) return; var p0 = PMAP[d.pid]; if (!p0) return;
+    var termStart = termFrom, tmap = {}, torder = [];
+    (s.demand||[]).forEach(function(d){ if (d.dropped || !asksOf(d).some(function(a){ return a.date >= termStart; })) return; var p0 = PMAP[d.pid]; if (!p0) return;
       if (!tmap[p0.name]){ tmap[p0.name] = {name:p0.name, total:0, sz:{}, shop:p0.shop}; torder.push(p0.name); }
       var key = p0.size ? '#'+p0.size : p0.name; var na = asksOf(d).filter(function(a){ return a.date >= termStart; }).length || 1; tmap[p0.name].sz[key] = (tmap[p0.name].sz[key]||0) + na; tmap[p0.name].total += na; });
     var TERMP = {}; (s.demand||[]).forEach(function(d){ if (d.dropped) return; var na = asksOf(d).filter(function(a){ return a.date >= termStart; }).length; if (na) TERMP[d.pid] = (TERMP[d.pid]||0) + na; });
@@ -1966,7 +1966,7 @@ export class Component extends DCLogic {
     });
     var colsDef = shopU ? [['top','เสื้อ','shirt'],['bottom','ท่อนล่าง','pants'],['set','ชุดเต็มตัว','set']] : [['write','เขียนและลบ','pencil'],['paper','สมุดและบัตร','book'],['tools','ลูกเสือและเนตรนารี','scissors']];
     // stock timeline: deliveries placed on real dates, red where a size was sold out
-    var tlOn = s.stockView === 'tl', TL0 = termStart, TLN = Math.max(1, dayGap(TL0, TODAY));
+    var tlOn = s.stockView === 'tl', TL0 = TERMS[0], TLN = Math.max(1, dayGap(TL0, TODAY));
     var tlPct = function(iso){ return 3 + 94 * Math.max(0, Math.min(1, dayGap(TL0, iso) / TLN)); };
     var tlRec = s.receipts.filter(function(r){ var b = r.batch && s.batches[r.batch]; return !(b && b.voided) && PMAP[r.pid] && PMAP[r.pid].shop === (shopU ? 'u' : 's') && r.date >= TL0; });
     var tlDates = []; tlRec.forEach(function(r){ if (tlDates.indexOf(r.date) < 0) tlDates.push(r.date); }); tlDates.sort();
